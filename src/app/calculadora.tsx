@@ -74,8 +74,14 @@ function Calculadora({
     const centavos = pesosACentavos(inicial);
     return centavos ? cuentaDesdeCentavos(centavos) : "";
   });
-  const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => panel.current?.focus(), []);
+  const panel = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const ventana = panel.current;
+    if (!ventana) return;
+    // Sin cerrarlo al desmontar: sacarlo del DOM ya lo cierra, y un close() dispararía onClose.
+    if (!ventana.open) ventana.showModal();
+    ventana.focus();
+  }, []);
 
   const resultado = evaluar(cuenta);
   const centavos = resultado === null ? null : Math.round(resultado * 100);
@@ -92,8 +98,11 @@ function Calculadora({
 
   const conTeclado = (e: KeyboardEvent) => {
     let tecla: string | null = null;
-    if (e.key === "Escape") alCerrar();
-    else if (e.key === "Enter") usar();
+    // Esc lo maneja el propio <dialog> (cierra solo este, no el formulario de abajo).
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      return;
+    } else if (e.key === "Enter") usar();
     else if (e.key === "Backspace") tecla = "⌫";
     else if (e.key === "Delete") tecla = "C";
     else if (e.key === "=") tecla = "=";
@@ -105,58 +114,62 @@ function Calculadora({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center print:hidden"
-      onClick={alCerrar}
+    // Un <dialog> modal propio: así queda arriba también cuando se abre desde otro modal (el formulario del
+    // movimiento se muestra con showModal, en la capa superior, y tapa cualquier cosa con z-index).
+    <dialog
+      ref={panel}
+      aria-label="Calculadora"
+      tabIndex={-1}
+      onKeyDown={conTeclado}
+      onClose={(e) => {
+        // Que no le llegue al <dialog> del formulario (React propaga por el árbol, aunque esté en un portal).
+        e.stopPropagation();
+        alCerrar();
+      }}
+      onCancel={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === panel.current) panel.current.close();
+      }}
+      className="mx-auto mt-auto mb-0 w-full max-w-sm rounded-t-2xl bg-background p-4 text-foreground shadow-xl outline-none backdrop:bg-black/40 sm:m-auto sm:w-80 sm:rounded-2xl print:hidden"
+      style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
     >
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Calculadora"
-        tabIndex={-1}
-        onKeyDown={conTeclado}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-t-2xl bg-background p-4 shadow-xl outline-none sm:w-80 sm:rounded-2xl"
-        style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
-      >
-        <div className="mb-3 rounded-lg border border-black/10 px-3 py-2 text-right dark:border-white/15">
-          <p className="min-h-5 text-sm break-all opacity-70 tabular-nums">{mostrarCuenta(cuenta) || "0"}</p>
-          <p className="text-2xl font-semibold tabular-nums" aria-live="polite">
-            {centavos === null ? (cuenta ? "—" : "$ 0,00") : `$ ${pesosExactos(centavos)}`}
-          </p>
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {TECLAS.map(({ tecla, texto, clase = "" }) => (
-            <button
-              key={tecla}
-              type="button"
-              aria-label={tecla === "⌫" ? "Borrar" : tecla === "C" ? "Borrar todo" : undefined}
-              onClick={() => pulsar(tecla)}
-              className={`h-12 rounded-lg border border-black/10 text-xl tabular-nums active:bg-black/10 sm:h-11 dark:border-white/15 dark:active:bg-white/15 hover:bg-black/5 dark:hover:bg-white/10 ${clase}`}
-            >
-              {texto ?? tecla}
-            </button>
-          ))}
-        </div>
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={alCerrar}
-            className="rounded-lg border border-black/15 px-4 py-2.5 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={!sePuedeUsar}
-            onClick={usar}
-            className="flex-1 rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background hover:opacity-90 disabled:opacity-50"
-          >
-            {sePuedeUsar ? `Usar $ ${pesosExactos(centavos)}` : "Usar"}
-          </button>
-        </div>
+      <div className="mb-3 rounded-lg border border-black/10 px-3 py-2 text-right dark:border-white/15">
+        <p className="min-h-5 text-sm break-all opacity-70 tabular-nums">{mostrarCuenta(cuenta) || "0"}</p>
+        <p className="text-2xl font-semibold tabular-nums" aria-live="polite">
+          {centavos === null ? (cuenta ? "—" : "$ 0,00") : `$ ${pesosExactos(centavos)}`}
+        </p>
       </div>
-    </div>
+      <div className="grid grid-cols-4 gap-2">
+        {TECLAS.map(({ tecla, texto, clase = "" }) => (
+          <button
+            key={tecla}
+            type="button"
+            aria-label={tecla === "⌫" ? "Borrar" : tecla === "C" ? "Borrar todo" : undefined}
+            onClick={() => pulsar(tecla)}
+            className={`h-12 rounded-lg border border-black/10 text-xl tabular-nums active:bg-black/10 sm:h-11 dark:border-white/15 dark:active:bg-white/15 hover:bg-black/5 dark:hover:bg-white/10 ${clase}`}
+          >
+            {texto ?? tecla}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          onClick={() => panel.current?.close()}
+          className="rounded-lg border border-black/15 px-4 py-2.5 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          disabled={!sePuedeUsar}
+          onClick={usar}
+          className="flex-1 rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background hover:opacity-90 disabled:opacity-50"
+        >
+          {sePuedeUsar ? `Usar $ ${pesosExactos(centavos)}` : "Usar"}
+        </button>
+      </div>
+    </dialog>
   );
 }
