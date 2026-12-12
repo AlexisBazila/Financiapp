@@ -5,6 +5,7 @@ import type { Categoria, TipoCategoria } from "@/lib/datos/categorias";
 import { pesosACentavos } from "@/lib/datos/formularios";
 import type { ParteMovimiento } from "@/lib/finanzas/tipos";
 import { botonSecundario, campo, etiqueta } from "../../estilos";
+import { BotonCalculadora } from "../../calculadora";
 import { pesosExactos } from "../../formato";
 import { SelectorCategoria } from "../categorias/selector";
 
@@ -96,24 +97,29 @@ export function CategoriaOReparto({
         </p>
       </div>
       {filas.map((f, i) => (
-        <div key={f.clave} className="grid grid-cols-[1fr_9rem_auto] items-end gap-2">
-          <SelectorCategoria
-            categorias={categorias}
-            tipo={tipo}
-            valorInicial={f.categoriaId}
-            texto={`Categoría ${i + 1}`}
-          />
+        <div key={f.clave} className="grid grid-cols-[1fr_auto] items-end gap-2 sm:grid-cols-[1fr_12rem_auto]">
+          <div className="col-span-2 sm:col-span-1">
+            <SelectorCategoria
+              categorias={categorias}
+              tipo={tipo}
+              valorInicial={f.categoriaId}
+              texto={`Categoría ${i + 1}`}
+            />
+          </div>
           <label className={etiqueta}>
             Monto
-            <input
-              name="reparto_monto"
-              inputMode="decimal"
-              required
-              placeholder="0"
-              value={f.monto}
-              onChange={(e) => cambiar(f.clave, e.target.value)}
-              className={campo}
-            />
+            <span className="flex gap-2">
+              <input
+                name="reparto_monto"
+                inputMode="decimal"
+                required
+                placeholder="0"
+                value={f.monto}
+                onChange={(e) => cambiar(f.clave, e.target.value)}
+                className={`${campo} w-full`}
+              />
+              <BotonCalculadora valor={f.monto} alUsar={(texto) => cambiar(f.clave, texto)} />
+            </span>
           </label>
           <button
             type="button"

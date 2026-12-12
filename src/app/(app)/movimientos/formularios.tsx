@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { Categoria } from "@/lib/datos/categorias";
 import type { Movimiento } from "@/lib/finanzas/tipos";
 import { boton, botonSecundario, campo, etiqueta } from "../../estilos";
+import { BotonCalculadora } from "../../calculadora";
 import { pesosExactos } from "../../formato";
 import { CampoContraparte } from "./contraparte";
 import { tipoDe } from "./tipo";
@@ -147,6 +148,7 @@ function FormularioMovimiento({
             onChange={(e) => setTotal(e.target.value)}
             className={`${campo} w-full`}
           />
+          <BotonCalculadora valor={total} alUsar={setTotal} />
         </span>
         {vence !== undefined && vence > 0 && (
           <span className="text-xs font-normal opacity-70">Vence este mes: $ {pesosExactos(vence)}</span>
