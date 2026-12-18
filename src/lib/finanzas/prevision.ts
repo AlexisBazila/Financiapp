@@ -677,15 +677,21 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
       const destino = cuentas.get(o.cuentaDestinoId);
       if (!origen || !destino) continue;
       const objetivo = montoObjetivo(o, mes, ingresos / cambioDe(origen));
+      // Cuenta lo que se transfiere a la cuenta de destino y también lo que entra directo a ella como
+      // ingreso (un cobro que queda ahí como ahorro), si es de ahorro: no hace falta pasarlo de otra cuenta.
       const aDestino = movimientos.filter(
         (m) =>
-          m.tipo === "transferencia" &&
-          m.cuentaDestinoId === o.cuentaDestinoId &&
-          m.cuentaId !== o.cuentaDestinoId &&
-          mesDe(m.fecha) === mes,
+          mesDe(m.fecha) === mes &&
+          ((m.tipo === "transferencia" &&
+            m.cuentaDestinoId === o.cuentaDestinoId &&
+            m.cuentaId !== o.cuentaDestinoId) ||
+            (m.tipo === "ingreso" && m.cuentaId === o.cuentaDestinoId && esAhorro(destino))),
       );
-      const cargado = aDestino.reduce((total, m) => total + m.monto, 0);
-      const hecho = aDestino.filter((m) => m.estado === "real").reduce((total, m) => total + m.monto, 0);
+      // Los ingresos están en la moneda de la cuenta de destino; el objetivo, en la de origen.
+      const enOrigen = (m: Movimiento) =>
+        m.tipo === "ingreso" ? Math.round((m.monto * cambioDe(destino)) / cambioDe(origen)) : m.monto;
+      const cargado = aDestino.reduce((total, m) => total + enOrigen(m), 0);
+      const hecho = aDestino.filter((m) => m.estado === "real").reduce((total, m) => total + enOrigen(m), 0);
       const futuro = !opciones.mesActual || mes >= opciones.mesActual;
       const previsto = conPlan && futuro ? Math.max(0, objetivo - cargado) : 0;
       if (previsto > 0) {
@@ -706,13 +712,21 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
       });
     }
 
-    // Movimientos de ahorro sin objetivo: lo que entra a una cuenta de ahorro desde una para gastar es
-    // ahorro del mes; lo que sale de una de ahorro a una para gastar (o a una tarjeta) es plata que se suma.
+    // Movimientos de ahorro sin objetivo: lo que entra a una cuenta de ahorro desde una para gastar (o
+    // directo, como ingreso) es ahorro del mes; lo que sale de una de ahorro a una para gastar (o a una
+    // tarjeta) es plata que se suma.
     const destinosDeObjetivos = new Set(objetivos.map((o) => o.cuentaDestinoId));
     let aportesSueltos = 0;
     let retirosAhorro = 0;
     for (const m of movimientos) {
-      if (m.tipo !== "transferencia" || mesDe(m.fecha) !== mes) continue;
+      if (mesDe(m.fecha) !== mes) continue;
+      if (m.tipo === "ingreso") {
+        const cuenta = cuentas.get(m.cuentaId);
+        if (cuenta && esAhorro(cuenta) && !destinosDeObjetivos.has(cuenta.id))
+          aportesSueltos += Math.round(m.monto * cambioDe(cuenta));
+        continue;
+      }
+      if (m.tipo !== "transferencia") continue;
       const origen = cuentas.get(m.cuentaId);
       const destino = cuentas.get(m.cuentaDestinoId ?? "");
       if (!origen || !destino) continue;
