@@ -857,6 +857,71 @@ describe("objetivos de ahorro", () => {
     expect(nov.resto).toBe(nov.disponible);
   });
 
+  it("un ingreso que entra directo a la cuenta de ahorro cumple el objetivo y no queda disponible", () => {
+    // Ahorro de diciembre puesto a mano; el cobro de los viáticos entra directo a la cuenta de ahorro.
+    const diciembre = { ...ahorroMensual, montosPorMes: { "2026-12": 281_100_00 } };
+    const viaticos: Movimiento = {
+      id: "viaticos",
+      fecha: "2026-12-05",
+      descripcion: "Viáticos",
+      tipo: "ingreso",
+      monto: 281_100_00,
+      cuentaId: "ahorro",
+      categoria: "Reintegros",
+      estado: "real",
+      origen: { tipo: "manual" },
+    };
+    const datos = conAhorro(diciembre, [viaticos]);
+    const [, dic] = calcularPrevision(datos, { desde: "2026-11", meses: 2 });
+    expect(dic.objetivos[0]).toMatchObject({ objetivo: 281_100_00, hecho: 281_100_00, previsto: 0 });
+    expect(dic.ahorroDelMes).toBe(281_100_00);
+    // Sigue siendo un ingreso, pero queda en el ahorro: el resto es lo que hay en el banco.
+    expect(dic.ingresos).toBe(281_100_00);
+    expect(dic.resto).toBe(400_000_00);
+    expect(dic.resto).toBe(dic.disponible);
+    expect(dic.reserva).toBe(751_687_00 + 100_000_00 + 281_100_00);
+    const [, real] = calcularPrevision(datos, { desde: "2026-11", meses: 2, estados: ["real"] });
+    expect(real.objetivos[0].hecho).toBe(281_100_00);
+    expect(real.ahorroDelMes).toBe(281_100_00);
+  });
+
+  it("si el ingreso directo es menos que el objetivo, solo se prevé pasar lo que falta", () => {
+    const parcial: Movimiento = {
+      id: "parcial",
+      fecha: "2026-11-05",
+      descripcion: "Cobro",
+      tipo: "ingreso",
+      monto: 30_000_00,
+      cuentaId: "ahorro",
+      estado: "real",
+      origen: { tipo: "manual" },
+    };
+    const [nov] = calcularPrevision(conAhorro(ahorroMensual, [parcial]), { desde: "2026-11", meses: 1 });
+    expect(nov.objetivos[0]).toMatchObject({ hecho: 30_000_00, previsto: 70_000_00 });
+    expect(nov.ahorroDelMes).toBe(100_000_00);
+    expect(nov.resto).toBe(430_000_00);
+    expect(nov.resto).toBe(nov.disponible);
+  });
+
+  it("un ingreso directo a una cuenta de ahorro sin objetivo es ahorro del mes", () => {
+    const base = conAhorro(ahorroMensual, [
+      {
+        id: "intereses",
+        fecha: "2026-11-20",
+        descripcion: "Cobro",
+        tipo: "ingreso",
+        monto: 10_000_00,
+        cuentaId: "ahorro",
+        estado: "real",
+        origen: { tipo: "manual" },
+      },
+    ]);
+    const [nov] = calcularPrevision({ ...base, objetivos: [] }, { desde: "2026-11", meses: 1 });
+    expect(nov.aportesSueltos).toBe(10_000_00);
+    expect(nov.ahorroDelMes).toBe(10_000_00);
+    expect(nov.resto).toBe(500_000_00);
+  });
+
   it("en los meses pasados no prevé lo que no se transfirió", () => {
     const [nov, dic] = calcularPrevision(conAhorro(ahorroMensual), { desde: "2026-11", meses: 2, mesActual: "2026-12" });
     expect(nov.objetivos[0].previsto).toBe(0);

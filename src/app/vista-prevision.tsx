@@ -644,7 +644,7 @@ function Grilla({
                         azul,
                       )}
                       {fila(
-                        "· transferido",
+                        "· hecho",
                         (m: MesPrevision) => de(m)?.hecho ?? 0,
                         "",
                         azul,

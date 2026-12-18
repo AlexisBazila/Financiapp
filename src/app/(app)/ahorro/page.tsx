@@ -42,15 +42,16 @@ export default async function Ahorro({ searchParams }: PageProps<"/ahorro">) {
   const ahorrado = (m: typeof plan) => m.reserva + m.disponible48h;
   const diferencia = ahorrado(plan) - ahorrado(real);
 
-  // Ingresos a ahorro y retiros del mes: las transferencias entre una cuenta para gastar y una de ahorro.
+  // Ingresos a ahorro y retiros del mes: las transferencias entre una cuenta para gastar y una de ahorro, y
+  // los ingresos que entran directo a una cuenta de ahorro (cuentan como ahorro, no como plata para gastar).
   const { opciones: deMovimientos, ahorrosPrevistos } = movimientosDelMes(datosHogar, mes, actual);
   const deAhorro = new Set(datos.cuentas.filter(esAhorro).map((c) => c.id));
   const movimientosDeAhorro = [...expandir(datos, mes, mes), ...ahorrosPrevistos]
     .filter(
       (m) =>
-        m.tipo === "transferencia" &&
         mesDe(m.fecha) === mes &&
-        deAhorro.has(m.cuentaId) !== deAhorro.has(m.cuentaDestinoId ?? ""),
+        ((m.tipo === "transferencia" && deAhorro.has(m.cuentaId) !== deAhorro.has(m.cuentaDestinoId ?? "")) ||
+          (m.tipo === "ingreso" && deAhorro.has(m.cuentaId))),
     )
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || a.descripcion.localeCompare(b.descripcion));
   const hayCuentasDeAhorro = deMovimientos.cuentas.some((c) => c.ahorro);
@@ -65,7 +66,8 @@ export default async function Ahorro({ searchParams }: PageProps<"/ahorro">) {
         <h1 className="text-2xl font-semibold">Ahorro e inversión</h1>
         <p className={`mt-1 text-sm ${textoSuave}`}>
           Lo que planeás pasar cada mes a tus cuentas de ahorro o inversión. Las transferencias que cargues a la cuenta
-          de destino cuentan como hechas; lo que falta, la previsión lo pasa a fin de mes.
+          de destino cuentan como hechas, y también los ingresos que entren directo a ella (por ejemplo, un cobro que
+          queda ahí como ahorro); lo que falta, la previsión lo pasa a fin de mes.
         </p>
       </div>
 
@@ -113,8 +115,9 @@ export default async function Ahorro({ searchParams }: PageProps<"/ahorro">) {
           <div>
             <h3 className="text-lg font-semibold">Ingresos y retiros de {nombreMes(mes)}</h3>
             <p className={`text-sm ${textoSuave}`}>
-              Lo que pasás a tus cuentas de ahorro o sacás de ellas, confirmado o planificado. Lo que sacás suma al
-              total activos de la previsión: no es un ingreso, pero lo podés usar en el mes.
+              Lo que pasás a tus cuentas de ahorro o sacás de ellas, confirmado o planificado. Un ingreso cargado
+              directo en una cuenta de ahorro también cuenta como ahorro del mes y no como plata para gastar. Lo que
+              sacás suma al total activos de la previsión: no es un ingreso, pero lo podés usar en el mes.
             </p>
           </div>
           {hayCuentasDeAhorro && (
