@@ -169,6 +169,7 @@ function Resumen({ mes, real }: { mes: MesPrevision; real: MesPrevision }) {
       valor: (m: MesPrevision) => -m.deudaCuotas,
       nota: `$ ${pesos(mes.cuotasDelMes)} se pagan este mes`,
     },
+    { ...TOTALIZADORES.deudas, valor: (m: MesPrevision) => -m.deudasPendientes },
   ];
   return (
     <section>
@@ -181,7 +182,7 @@ function Resumen({ mes, real }: { mes: MesPrevision; real: MesPrevision }) {
           <span className="text-red-600"> · $ {pesos(mes.impagoTarjetas)} de tarjeta vencido sin pagar</span>
         )}
       </h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {tarjetas.map((t) => {
           const hoy = t.valor(real);
           const plan = t.valor(mes);
@@ -902,6 +903,12 @@ function Grilla({
             {fila(
               "Deuda en cuotas",
               (m: MesPrevision) => -m.deudaCuotas,
+              "",
+              signo,
+            )}
+            {fila(
+              "Deudas",
+              (m: MesPrevision) => -m.deudasPendientes,
               "",
               signo,
             )}

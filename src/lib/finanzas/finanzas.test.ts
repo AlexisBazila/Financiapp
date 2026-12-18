@@ -1028,8 +1028,26 @@ describe("deudas que se reorganizan", () => {
     expect(dic.detalle["egreso:Automóvil"]).toEqual([
       expect.objectContaining({ nombre: "Patente", cuota: "2, 3/4", monto: 42_506_00, clave: "deuda:patente" }),
     ]);
-    expect(nov.deudaCuotas).toBe(63_759_00);
+    // Las deudas van aparte de las cuotas de compras y préstamos.
+    expect(nov.deudaCuotas).toBe(0);
+    expect(nov.cuotasFuturas).toBe(0);
+    expect(nov.deudasPendientes).toBe(63_759_00);
+    expect(feb.deudasPendientes).toBe(0);
     expect(dic.disponible).toBe(500_000_00 - 63_759_00);
+  });
+
+  it("lo que falta de las deudas resta del patrimonio", () => {
+    const [nov] = calcularPrevision(conDeuda(patente), { desde: "2026-11", meses: 1 });
+    // Pagada la de noviembre, faltan las otras tres.
+    expect(nov.deudasPendientes).toBe(63_759_00);
+    const patrimonio = nov.disponible + nov.reserva - nov.deudaTarjetas - nov.cuotasFuturas - nov.deudasPendientes;
+    expect(patrimonio).toBe(500_000_00 - 21_253_00 - 63_759_00);
+  });
+
+  it("mirando solo lo real, una cuota sin pagar se sigue debiendo aunque su mes haya pasado", () => {
+    const [, dic] = calcularPrevision(conDeuda(patente), { desde: "2026-11", meses: 2, estados: ["real"] });
+    expect(dic.deudasPendientes).toBe(4 * 21_253_00);
+    expect(dic.disponible).toBe(500_000_00);
   });
 
   it("la cuota pagada reemplaza a la planificada, aunque se pague otro mes y por otro monto", () => {

@@ -145,13 +145,14 @@ export default async function Cuentas() {
   const totales = [
     {
       ...TOTALIZADORES.patrimonio,
-      valor: real.disponible + real.disponible48h + real.reserva - deudaTarjetas - deudaCuotas,
+      valor: real.disponible + real.disponible48h + real.reserva - deudaTarjetas - deudaCuotas - real.deudasPendientes,
     },
     { ...TOTALIZADORES.disponible, valor: real.disponible },
     { ...TOTALIZADORES.noInmediato, valor: real.disponible48h },
     { ...TOTALIZADORES.reserva, valor: real.reserva },
     { ...TOTALIZADORES.deudaTarjetas, valor: -deudaTarjetas, nota: "resúmenes sin pagar + período en curso" },
     { ...TOTALIZADORES.deudaCuotas, valor: -deudaCuotas, nota: "lo que falta de cuotas" },
+    { ...TOTALIZADORES.deudas, valor: -real.deudasPendientes },
   ];
 
   return (
@@ -169,7 +170,7 @@ export default async function Cuentas() {
       {activas.length > 0 && (
         <section>
           <h2 className={`mb-3 text-sm ${textoSuave}`}>Saldos reales hoy: saldo inicial más todo lo confirmado</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
             {totales.map((t) => (
               <div key={t.titulo} className={`${caja} p-4`} title={t.ayuda}>
                 <div className={`flex items-center gap-1 text-sm ${textoSuave}`}>
