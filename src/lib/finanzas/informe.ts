@@ -288,13 +288,14 @@ export function armarInforme(datos: Datos, opciones: OpcionesInforme): Informe {
       ["No inmediato (inversiones, otra moneda)", "", "ARS", "", $(m.disponible48h)],
       ["Reserva de ahorro", "", "ARS", "", $(m.reserva)],
       ["Deuda de tarjetas", "", "ARS", "", $(-m.deudaTarjetas)],
-      ["Cuotas que faltan pagar", "", "ARS", "", $(-m.cuotasFuturas)],
+      ["Cuotas que faltan pagar (compras y préstamos)", "", "ARS", "", $(-m.cuotasFuturas)],
+      ["Deudas sin pagar", "", "ARS", "", $(-m.deudasPendientes)],
       [
         "PATRIMONIO NETO",
         "",
         "ARS",
         "",
-        $(m.disponible + m.disponible48h + m.reserva - m.deudaTarjetas - m.cuotasFuturas),
+        $(m.disponible + m.disponible48h + m.reserva - m.deudaTarjetas - m.cuotasFuturas - m.deudasPendientes),
       ],
     );
     tablas.push({

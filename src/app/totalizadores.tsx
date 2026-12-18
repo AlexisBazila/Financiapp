@@ -1,8 +1,8 @@
 import type { MesPrevision } from "@/lib/finanzas/prevision";
 
-/** Lo que tenés menos todo lo que debés: tarjetas y cuotas que faltan. */
+/** Lo que tenés menos todo lo que debés: tarjetas, cuotas que faltan y deudas sin pagar. */
 export const patrimonioDe = (m: MesPrevision) =>
-  m.disponible + m.disponible48h + m.reserva - m.deudaTarjetas - m.cuotasFuturas;
+  m.disponible + m.disponible48h + m.reserva - m.deudaTarjetas - m.cuotasFuturas - m.deudasPendientes;
 
 /** Qué muestra cada totalizador, para la ayuda al pasar el mouse. */
 export const TOTALIZADORES = {
@@ -10,7 +10,7 @@ export const TOTALIZADORES = {
     titulo: "Patrimonio",
     nota: "lo que tenés − lo que debés",
     ayuda:
-      "Todo lo que tenés (disponible, no inmediato y reserva) menos todo lo que debés: tarjetas y las cuotas que faltan de compras, préstamos y deudas.",
+      "Todo lo que tenés (disponible, no inmediato y reserva) menos todo lo que debés: tarjetas, las cuotas que faltan de compras y préstamos, y las deudas sin pagar.",
   },
   disponible: {
     titulo: "Disponible",
@@ -37,7 +37,13 @@ export const TOTALIZADORES = {
     titulo: "Deuda en cuotas",
     nota: "",
     ayuda:
-      "Lo que falta pagar de compras en cuotas, préstamos y deudas, contando desde el mes que viene (incluye cuotas de tarjeta que todavía no llegaron al resumen).",
+      "Lo que falta pagar de compras en cuotas y préstamos, contando desde el mes que viene (incluye cuotas de tarjeta que todavía no llegaron al resumen).",
+  },
+  deudas: {
+    titulo: "Deudas",
+    nota: "sin pagar",
+    ayuda:
+      "Lo que falta pagar de las deudas (sección Deudas, por ejemplo impuestos atrasados): todas las cuotas que todavía no pagaste, sea cual sea el mes en que pensás pagarlas.",
   },
 };
 

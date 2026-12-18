@@ -114,12 +114,18 @@ export interface MesPrevision {
   /** ingresos - gastos del mes. */
   resultado: Centavos;
   /**
-   * Lo que falta pagar en cuotas (compras, préstamos, deudas) de los meses siguientes, sin las que ya están
-   * en un resumen cerrado (esas ya son deuda de la tarjeta).
+   * Lo que falta pagar en cuotas (compras y préstamos) de los meses siguientes, sin las que ya están
+   * en un resumen cerrado (esas ya son deuda de la tarjeta). Las deudas van aparte, en `deudasPendientes`.
    */
   cuotasFuturas: Centavos;
-  /** Las de `cuotasFuturas` que no son de tarjeta (préstamos, deudas, cuotas en una cuenta). */
+  /** Las de `cuotasFuturas` que no son de tarjeta (préstamos, cuotas en una cuenta). */
   cuotasFuturasSinTarjeta: Centavos;
+  /**
+   * Lo que falta pagar de las deudas (sección Deudas, como la patente atrasada) al cierre del mes: todas sus
+   * cuotas que todavía no salieron de una cuenta ni están en un resumen de tarjeta, se planeen pagar cuando
+   * se planeen.
+   */
+  deudasPendientes: Centavos;
   /** Certeza de cada monto por categoría; clave `ingreso:categoría`, `egreso:categoría` o `tarjeta:categoría`. */
   celdas: Record<string, Celda>;
   /** Qué compone cada monto por categoría, con la misma clave que `celdas`. */
@@ -148,7 +154,7 @@ export interface MesPrevision {
   pendientes: number;
   /** Cuotas de compras y préstamos que se pagan este mes. */
   cuotasDelMes: Centavos;
-  /** Lo que queda por pagar en cuotas después de este mes. */
+  /** Lo que queda por pagar en cuotas de compras y préstamos después de este mes (sin las deudas). */
   deudaCuotas: Centavos;
   presupuestos: MesPresupuesto[];
   /** Objetivos de ahorro e inversión del mes. */
@@ -555,13 +561,41 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
     }
   }
   // Y por mes de gasto: las de tarjeta pasan a ser deuda de la tarjeta cuando cierra su resumen.
+  // Las deudas van aparte: se pagan cuando conviene, y lo que no se pagó se sigue debiendo.
+  const esDeuda = (m: Movimiento) => m.origen.tipo === "deuda";
   const cuotasPorMesDeGasto: { mes: Mes; monto: Centavos; tarjeta: boolean }[] = todos
-    .filter((m) => claveCuota(m.origen) && m.tipo === "egreso")
+    .filter((m) => claveCuota(m.origen) && m.tipo === "egreso" && !esDeuda(m))
     .map((m) => ({ mes: mesDeGasto(m, cuentas), monto: m.monto, tarjeta: Boolean(cuentas.get(m.cuentaId)?.tarjeta) }));
   const cuotasGastoDespuesDe = (mes: Mes, sinTarjeta = false) =>
     cuotasPorMesDeGasto.reduce((total, c) => (c.mes > mes && !(sinTarjeta && c.tarjeta) ? total + c.monto : total), 0);
+  const cuotasPorMesSinDeudas = new Map<Mes, Centavos>();
+  for (const m of todos) {
+    if (claveCuota(m.origen) && m.tipo === "egreso" && !esDeuda(m)) {
+      const mes = mesDePago(m, cuentas);
+      const cuenta = cuentas.get(m.cuentaId);
+      const monto = cuenta ? Math.round(m.monto * cambioDe(cuenta)) : m.monto;
+      cuotasPorMesSinDeudas.set(mes, (cuotasPorMesSinDeudas.get(mes) ?? 0) + monto);
+    }
+  }
   const cuotasDespuesDe = (mes: Mes) =>
-    [...cuotasPorMes].reduce((total, [m, monto]) => (m > mes ? total + monto : total), 0);
+    [...cuotasPorMesSinDeudas].reduce((total, [m, monto]) => (m > mes ? total + monto : total), 0);
+  // Una cuota de deuda deja de deberse aparte cuando ya está en los saldos: salió de la cuenta, o en una
+  // tarjeta ya es parte de su deuda. Si no se cuenta (por ejemplo, planificada y se miran solo los reales),
+  // se sigue debiendo aunque su mes haya pasado.
+  const contados = new Set(movimientos);
+  const cuotasDeDeudas = todos
+    .filter((m) => esDeuda(m) && m.tipo === "egreso")
+    .map((m) => {
+      const cuenta = cuentas.get(m.cuentaId);
+      return {
+        mes: mesDeGasto(m, cuentas),
+        // En una tarjeta, al cerrar su resumen ya es deuda de la tarjeta (así la cuenta también su estado).
+        contada: contados.has(m) || Boolean(cuenta?.tarjeta),
+        monto: cuenta ? Math.round(m.monto * cambioDe(cuenta)) : m.monto,
+      };
+    });
+  const deudasPendientesAl = (mes: Mes) =>
+    cuotasDeDeudas.reduce((total, c) => (c.contada && c.mes <= mes ? total : total + c.monto), 0);
 
   const saldos: Record<string, Centavos> = Object.fromEntries(datos.cuentas.map((c) => [c.id, c.saldoInicial]));
   const tarjetas = datos.cuentas.filter((c) => c.tarjeta);
@@ -770,6 +804,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
       resultado: ingresos - gastosDelMes,
       cuotasFuturas: cuotasGastoDespuesDe(mes),
       cuotasFuturasSinTarjeta: cuotasGastoDespuesDe(mes, true),
+      deudasPendientes: deudasPendientesAl(mes),
       celdas,
       detalle: Object.fromEntries(
         [...items].map(([clave, delGrupo]) => [clave, [...delGrupo.values()].sort((a, b) => b.monto - a.monto)]),
