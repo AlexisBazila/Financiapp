@@ -93,6 +93,8 @@ export interface MesPrevision {
   mes: Mes;
   /** Lo que entra a las cuentas (las devoluciones en una tarjeta bajan su consumo, no son ingresos). */
   ingresos: Centavos;
+  /** De `ingresos`, la plata de préstamos que entra a la cuenta: es deuda, no un ingreso para pagarla. */
+  ingresosPrestamos: Centavos;
   /** Todo el gasto del mes: de las cuentas y con tarjeta. */
   egresos: Centavos;
   /** ingresos - egresos del mes. */
@@ -546,7 +548,10 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
   for (const m of todos) {
     if (claveCuota(m.origen) && m.tipo === "egreso") {
       const mes = mesDePago(m, cuentas);
-      cuotasPorMes.set(mes, (cuotasPorMes.get(mes) ?? 0) + m.monto);
+      // En pesos, para compararlas con los ingresos (una cuota en dólares con la tarjeta).
+      const cuenta = cuentas.get(m.cuentaId);
+      const monto = cuenta ? Math.round(m.monto * cambioDe(cuenta)) : m.monto;
+      cuotasPorMes.set(mes, (cuotasPorMes.get(mes) ?? 0) + monto);
     }
   }
   // Y por mes de gasto: las de tarjeta pasan a ser deuda de la tarjeta cuando cierra su resumen.
@@ -581,6 +586,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
     const celdas: Record<string, Celda> = {};
     const items = new Map<string, Map<string, DetalleItem>>();
     let ingresos = 0;
+    let ingresosPrestamos = 0;
     let egresos = 0;
 
     const pagadoAMano = new Set<string>();
@@ -630,6 +636,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
         }
       } else if (e.flujo.tipo === "ingreso") {
         ingresos += e.flujo.monto;
+        if (e.flujo.item?.clave.startsWith("prestamo:")) ingresosPrestamos += e.flujo.monto;
         ingresosPorCategoria[e.flujo.categoria] = (ingresosPorCategoria[e.flujo.categoria] ?? 0) + e.flujo.monto;
       } else {
         egresos += e.flujo.monto;
@@ -737,6 +744,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
     return {
       mes,
       ingresos,
+      ingresosPrestamos,
       egresos,
       neto: ingresos - egresos,
       ingresosPorCategoria,

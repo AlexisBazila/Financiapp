@@ -1,6 +1,13 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import {
+  AVISO_ENDEUDAMIENTO,
+  endeudamientoDe,
+  formatoPorcentaje,
+  LIMITE_ENDEUDAMIENTO,
+  type NivelEndeudamiento,
+} from "@/lib/finanzas/endeudamiento";
 import { aplicarEscenario } from "@/lib/finanzas/escenarios";
 import { nombreMes } from "@/lib/finanzas/fechas";
 import {
@@ -105,6 +112,7 @@ export function VistaPrevision({
       )}
 
       <Resumen mes={prevision[0]} real={real[0]} />
+      <IndicadorEndeudamiento prevision={prevision} />
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Qué ver">
           {VISTAS.map((v) => (
@@ -138,6 +146,7 @@ export function VistaPrevision({
           hastaReal={hastaReal}
           subcategorias={subcategorias}
           cuentas={nombresCuentas}
+          conEndeudamiento={vista === "plan"}
         />
       </div>
       <Balance plan={prevision} real={real} hastaReal={hastaReal} />
@@ -209,6 +218,97 @@ function Resumen({ mes, real }: { mes: MesPrevision; real: MesPrevision }) {
   );
 }
 
+const AYUDA_ENDEUDAMIENTO = `Porcentaje de endeudamiento: lo que pagás en el mes de cuotas (compras en cuotas, préstamos y deudas) sobre tus ingresos del mes, sin contar la plata de un préstamo como ingreso. Lo recomendable es no pasar el ${LIMITE_ENDEUDAMIENTO}%. Lo que comprás con tarjeta en un pago no cuenta, porque se paga entero al vencimiento.`;
+
+const TONO_NIVEL: Record<NivelEndeudamiento, string> = {
+  sano: "text-green-700 dark:text-green-400",
+  cerca: "text-amber-600 dark:text-amber-400",
+  alto: "text-red-600 dark:text-red-400",
+  "sin-ingresos": "text-red-600 dark:text-red-400",
+  "sin-deudas": "",
+};
+
+const BARRA_NIVEL: Record<NivelEndeudamiento, string> = {
+  sano: "bg-green-600",
+  cerca: "bg-amber-500",
+  alto: "bg-red-600",
+  "sin-ingresos": "bg-red-600",
+  "sin-deudas": "bg-green-600",
+};
+
+/**
+ * Porcentaje de endeudamiento del mes (cuotas / ingresos) con una barra hasta el límite recomendado, y el
+ * próximo mes en que baja del límite si ahora está por encima.
+ */
+function IndicadorEndeudamiento({ prevision }: { prevision: MesPrevision[] }) {
+  const mes = prevision[0];
+  const e = endeudamientoDe(mes);
+  // La escala llega al doble del límite, para que el límite quede en el medio.
+  const escala = LIMITE_ENDEUDAMIENTO * 2;
+  const ancho = Math.min(100, ((e.porcentaje ?? (e.cuotas > 0 ? escala : 0)) / escala) * 100);
+  const pasado = e.nivel === "alto" || e.nivel === "sin-ingresos";
+  const bajaEn = pasado
+    ? prevision.slice(1).find((m) => {
+        const n = endeudamientoDe(m).nivel;
+        return n !== "alto" && n !== "sin-ingresos";
+      })
+    : undefined;
+  const maximo = prevision.reduce<{ mes: Mes; porcentaje: number } | null>((max, m) => {
+    const p = endeudamientoDe(m).porcentaje;
+    return p !== null && (!max || p > max.porcentaje) ? { mes: m.mes, porcentaje: p } : max;
+  }, null);
+
+  return (
+    <section className="rounded-xl border border-black/10 p-4 dark:border-white/15" title={AYUDA_ENDEUDAMIENTO}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="flex items-center gap-1 text-sm text-black/60 dark:text-white/60">
+          Endeudamiento de {nombreMes(mes.mes)}
+          <Ayuda texto={AYUDA_ENDEUDAMIENTO} />
+        </h2>
+        <span className={`text-xl font-semibold tabular-nums ${TONO_NIVEL[e.nivel]}`}>
+          {e.porcentaje === null ? (e.cuotas > 0 ? "sin ingresos" : "0 %") : formatoPorcentaje(e.porcentaje)}
+        </span>
+        <span className="text-sm text-black/60 dark:text-white/60">
+          $ {pesos(e.cuotas)} de cuotas sobre $ {pesos(e.ingresos)} de ingresos · máximo recomendado {LIMITE_ENDEUDAMIENTO}%
+        </span>
+      </div>
+      <div
+        className="relative mt-3 h-2 rounded-full bg-black/10 dark:bg-white/15"
+        role="meter"
+        aria-label="Porcentaje de endeudamiento"
+        aria-valuemin={0}
+        aria-valuemax={escala}
+        aria-valuenow={Math.round(e.porcentaje ?? 0)}
+      >
+        <div className={`h-2 rounded-full ${BARRA_NIVEL[e.nivel]}`} style={{ width: `${ancho}%` }} />
+        <div
+          className="absolute -top-1 h-4 border-l-2 border-dashed border-foreground/60"
+          style={{ left: `${(AVISO_ENDEUDAMIENTO / escala) * 100}%` }}
+          aria-hidden
+        />
+        <div className="absolute -top-1 left-1/2 h-4 border-l-2 border-foreground" aria-hidden />
+      </div>
+      <p className={`mt-2 text-sm ${pasado ? "text-red-600 dark:text-red-400" : "text-black/60 dark:text-white/60"}`}>
+        {e.nivel === "sin-ingresos"
+          ? `Este mes hay cuotas pero no hay ingresos cargados.`
+          : pasado
+            ? `Te pasás del ${LIMITE_ENDEUDAMIENTO}% por $ ${pesos(-e.margen)} de cuota. ${
+                bajaEn ? `Con lo previsto, baja del límite en ${nombreMes(bajaEn.mes)}.` : "Con lo previsto, no baja del límite en la previsión."
+              }`
+            : e.cuotas > 0
+              ? `Podrías sumar hasta $ ${pesos(e.margen)} de cuota por mes sin pasar el ${LIMITE_ENDEUDAMIENTO}%.`
+              : "Este mes no hay cuotas que pagar."}
+        {maximo && maximo.porcentaje > LIMITE_ENDEUDAMIENTO && maximo.mes !== mes.mes && (
+          <span className="text-black/60 dark:text-white/60">
+            {" "}
+            El mes más alto de la previsión es {nombreMes(maximo.mes)} con {formatoPorcentaje(maximo.porcentaje)}.
+          </span>
+        )}
+      </p>
+    </section>
+  );
+}
+
 /** "$ 1.234" o "−$ 1.234". */
 function conSigno(centavos: number): string {
   return `${centavos < 0 ? "−" : ""}$ ${pesos(Math.abs(centavos))}`;
@@ -254,6 +354,7 @@ function Grilla({
   hastaReal,
   subcategorias,
   cuentas,
+  conEndeudamiento = false,
 }: {
   prevision: MesPrevision[];
   /** Para comparar: lo planificado de cada mes, que se muestra debajo de lo de `prevision`. */
@@ -263,6 +364,11 @@ function Grilla({
   subcategorias: Record<string, string>;
   /** Nombre de cada cuenta, para el detalle. */
   cuentas: Record<string, string>;
+  /**
+   * Filas del porcentaje de endeudamiento. Solo con lo planificado: con lo real, los ingresos que todavía no
+   * entraron harían subir el porcentaje.
+   */
+  conEndeudamiento?: boolean;
 }) {
   const [detalle, setDetalle] = useState<ContenidoDetalle | null>(null);
   // Los grupos arrancan plegados: se ven solo sus totales, y se despliegan para ver el detalle.
@@ -798,6 +904,30 @@ function Grilla({
               (m: MesPrevision) => -m.deudaCuotas,
               "",
               signo,
+            )}
+            {conEndeudamiento && (
+              <>
+            {separador("Endeudamiento")}
+            {fila(
+              "Cuotas del mes",
+              (m: MesPrevision) => m.cuotasDelMes,
+              "",
+              rojo,
+            )}
+            <tr>
+              <th scope="row" className={`${primera} font-normal`} title={AYUDA_ENDEUDAMIENTO}>
+                % de los ingresos
+              </th>
+              {prevision.map((m) => {
+                const e = endeudamientoDe(m);
+                return (
+                  <td key={m.mes} className={`${celda} ${TONO_NIVEL[e.nivel]}`}>
+                    {e.porcentaje === null ? (e.cuotas > 0 ? "sin ingresos" : "–") : formatoPorcentaje(e.porcentaje)}
+                  </td>
+                );
+              })}
+            </tr>
+              </>
             )}
           </tbody>
         </table>
