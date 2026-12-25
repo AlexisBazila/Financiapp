@@ -28,6 +28,12 @@ export const TOTALIZADORES = {
     nota: "ahorro apartado",
     ayuda: "Ahorro que separaste a propósito y no contás para los gastos del mes.",
   },
+  noContable: {
+    titulo: "No contable",
+    nota: "no suma al patrimonio",
+    ayuda:
+      "Saldo de las cuentas marcadas como no contables (por ejemplo, plata de otra persona que pasa por tus cuentas). Registran movimientos, pero no cuentan como ingresos, gastos, disponible ni ahorro.",
+  },
   deudaTarjetas: {
     titulo: "Deuda tarjetas",
     nota: "resúmenes por pagar",

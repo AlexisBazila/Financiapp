@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cargarHogar } from "@/lib/datos/cargar";
 import { estadoTarjeta } from "@/lib/finanzas/estado-tarjeta";
 import { hoy, mesDe, mesesEntre, nombreMes } from "@/lib/finanzas/fechas";
-import { calcularPrevision, disponibilidadDe } from "@/lib/finanzas/prevision";
+import { calcularPrevision, disponibilidadDe, esNoContable } from "@/lib/finanzas/prevision";
 import type { Cuenta, Movimiento } from "@/lib/finanzas/tipos";
 import { requerirUsuario } from "@/lib/supabase/servidor";
 import { caja, textoSuave } from "../../estilos";
@@ -103,17 +103,19 @@ function movimientoDelMes(movimientos: Movimiento[], cuentas: Map<string, Cuenta
 }
 
 /** Orden y título de cada grupo de la pantalla. */
-const GRUPOS: [Cuenta["tipo"], string][] = [
+const GRUPOS: [Cuenta["tipo"] | "no_contable", string][] = [
   ["banco", "🏦 Bancos"],
   ["billetera", "📱 Billeteras virtuales"],
   ["efectivo", "💵 Efectivo"],
   ["inversion", "📈 Inversiones"],
+  ["no_contable", "🚫 No contables · no suman en la previsión ni en el patrimonio"],
 ];
 
 const DISPONIBILIDAD: Record<string, string> = {
   inmediata: "Disponible",
   "48h": "Disponible no inmediato",
   reserva: "Reserva de ahorro",
+  no_contable: "No contable: no suma en previsión ni patrimonio",
 };
 
 export default async function Cuentas() {
@@ -150,6 +152,7 @@ export default async function Cuentas() {
     { ...TOTALIZADORES.disponible, valor: real.disponible },
     { ...TOTALIZADORES.noInmediato, valor: real.disponible48h },
     { ...TOTALIZADORES.reserva, valor: real.reserva },
+    ...(activas.some(esNoContable) ? [{ ...TOTALIZADORES.noContable, valor: real.noContable }] : []),
     { ...TOTALIZADORES.deudaTarjetas, valor: -deudaTarjetas, nota: "resúmenes sin pagar + período en curso" },
     { ...TOTALIZADORES.deudaCuotas, valor: -deudaCuotas, nota: "lo que falta de cuotas" },
     { ...TOTALIZADORES.deudas, valor: -real.deudasPendientes },
@@ -196,7 +199,9 @@ export default async function Cuentas() {
         .
       </p>
       {GRUPOS.map(([tipo, titulo]) => {
-        const delTipo = activas.filter((c) => c.tipo === tipo);
+        const delTipo = activas.filter((c) =>
+          tipo === "no_contable" ? esNoContable(c) : c.tipo === tipo && !esNoContable(c),
+        );
         if (delTipo.length === 0) return null;
         return (
           <section key={tipo} className="flex flex-col gap-3">
