@@ -5,7 +5,7 @@ import type { Mes } from "@/lib/finanzas/tipos";
 
 /**
  * Fotos de la previsión por mes: lo que el plan base preveía para cada mes antes de que pasara (ver la
- * migración 0020). Si la tabla todavía no existe, no hay fotos y la previsión sigue funcionando.
+ * migración 0022). Si la tabla todavía no existe, no hay fotos y la previsión sigue funcionando.
  */
 export async function cargarFotos(supabase: SupabaseClient): Promise<Record<Mes, MesPrevision>> {
   const { data, error } = await supabase.from("fotos_prevision").select("mes, datos");
