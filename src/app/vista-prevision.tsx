@@ -9,7 +9,7 @@ import {
   type NivelEndeudamiento,
 } from "@/lib/finanzas/endeudamiento";
 import { aplicarEscenario } from "@/lib/finanzas/escenarios";
-import { nombreMes } from "@/lib/finanzas/fechas";
+import { mesesEntre, nombreMes, sumarMeses } from "@/lib/finanzas/fechas";
 import {
   calcularPrevision,
   type Celda,
@@ -17,6 +17,7 @@ import {
   type DetalleItem,
   type MesPrevision,
 } from "@/lib/finanzas/prevision";
+import { balanceDe, calcularTendencia, MINIMO_PARA_RECTA, type Tendencia } from "@/lib/finanzas/tendencia";
 import type { Datos, Escenario, Mes } from "@/lib/finanzas/tipos";
 import { DetallePopup, type ContenidoDetalle } from "./detalle-popup";
 import { pesos } from "./formato";
@@ -46,7 +47,15 @@ interface Props {
   hoy?: string;
   /** Nombre (con emoji) de cada subcategoría, para el detalle de cada categoría. */
   subcategorias?: Record<string, string>;
+  /** Lo que el plan base preveía para cada mes antes de que pasara, para comparar los meses pasados. */
+  fotos?: Record<Mes, MesPrevision>;
 }
+
+const mayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+/** Cuántos meses anteriores al actual se pueden mostrar; además, siempre "todos". */
+const MESES_ANTES = [0, 1, 3, 6, 12];
+const SIN_FOTOS: Record<Mes, MesPrevision> = {};
 
 export function VistaPrevision({
   datos,
@@ -57,30 +66,63 @@ export function VistaPrevision({
   mesActual,
   hoy,
   subcategorias = {},
+  fotos = SIN_FOTOS,
 }: Props) {
   const escenarios = useMemo(() => todos.filter((e) => e.estado === "activo"), [todos]);
   const [seleccionado, setSeleccionado] = useState(BASE);
   const [vista, setVista] = useState<Vista>("plan");
+  // Meses anteriores al actual que se ven en la grilla y en el gráfico, para comparar lo real con lo previsto.
+  const [mesesAntes, setMesesAntes] = useState(0);
+  const anteriores = mesesEntre(desde, visibleDesde);
+  const inicio = sumarMeses(visibleDesde, -Math.min(mesesAntes, anteriores));
 
-  const previsiones = useMemo(() => {
+  // Todos los meses, desde el de los saldos iniciales; lo que se muestra se recorta después.
+  const todasPrevisiones = useMemo(() => {
     const opciones = { desde, meses, mesActual, hoy };
-    const visibles = (p: MesPrevision[]) => p.filter((m) => m.mes >= visibleDesde);
-    const resultado: Record<string, MesPrevision[]> = { [BASE]: visibles(calcularPrevision(datos, opciones)) };
+    const resultado: Record<string, MesPrevision[]> = { [BASE]: calcularPrevision(datos, opciones) };
     for (const e of escenarios) {
-      resultado[e.id] = visibles(calcularPrevision(aplicarEscenario(datos, todos, e.id), opciones));
+      resultado[e.id] = calcularPrevision(aplicarEscenario(datos, todos, e.id), opciones);
     }
     return resultado;
-  }, [datos, todos, escenarios, desde, meses, visibleDesde, mesActual, hoy]);
+  }, [datos, todos, escenarios, desde, meses, mesActual, hoy]);
   // Solo lo confirmado: sin lo planificado, lo pendiente, lo que resta de presupuestos y objetivos ni
   // pagos automáticos. Es igual en todos los escenarios, que solo cambian lo planificado.
-  const real = useMemo(
-    () => calcularPrevision(datos, { desde, meses, mesActual, hoy, estados: ["real"] }).filter((m) => m.mes >= visibleDesde),
-    [datos, desde, meses, visibleDesde, mesActual, hoy],
+  const todoReal = useMemo(
+    () => calcularPrevision(datos, { desde, meses, mesActual, hoy, estados: ["real"] }),
+    [datos, desde, meses, mesActual, hoy],
+  );
+  // Del mes actual en adelante: el resumen, el endeudamiento y los escenarios miran hacia adelante.
+  const previsiones = useMemo(
+    () => Object.fromEntries(Object.entries(todasPrevisiones).map(([id, p]) => [id, p.filter((m) => m.mes >= visibleDesde)])),
+    [todasPrevisiones, visibleDesde],
+  );
+  const real = todoReal.filter((m) => m.mes >= inicio);
+  const realActual = todoReal.filter((m) => m.mes >= visibleDesde);
+
+  // Lo planificado de un mes pasado ya es casi igual a lo real (lo confirmado reemplaza a lo previsto): para
+  // compararlos se usa la foto de lo que se preveía antes de que pasara, si hay. Las fotos son del plan base.
+  const conFoto = (m: MesPrevision): MesPrevision =>
+    m.mes < visibleDesde && fotos[m.mes] ? { ...m, ...fotos[m.mes] } : m;
+  const planMostrado = todasPrevisiones[seleccionado]
+    .filter((m) => m.mes >= inicio)
+    .map((m) => (seleccionado === BASE ? conFoto(m) : m));
+  const pasadosSinFoto = planMostrado
+    .filter((m) => m.mes < visibleDesde && (seleccionado !== BASE || !fotos[m.mes]))
+    .map((m) => m.mes);
+
+  const tendencia = useMemo(
+    () =>
+      calcularTendencia(
+        todoReal,
+        mesActual ?? visibleDesde,
+        todoReal.map((m) => m.mes),
+      ),
+    [todoReal, mesActual, visibleDesde],
   );
 
   // Último mes con algo confirmado (por ejemplo, compras con tarjeta del período que cierra el mes que
   // viene): hasta ahí hay datos reales para mostrar.
-  const hastaReal = real.reduce(
+  const hastaReal = realActual.reduce(
     (ultimo, m) => (m.ingresos || m.egresos || m.consumoTarjetas ? (m.mes > ultimo ? m.mes : ultimo) : ultimo),
     mesActual ?? visibleDesde,
   );
@@ -111,7 +153,7 @@ export function VistaPrevision({
         </div>
       )}
 
-      <Resumen mes={prevision[0]} real={real[0]} />
+      <Resumen mes={prevision[0]} real={realActual[0]} />
       <IndicadorEndeudamiento prevision={prevision} />
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Qué ver">
@@ -130,6 +172,22 @@ export function VistaPrevision({
               {v.nombre}
             </button>
           ))}
+          {anteriores > 0 && (
+            <label className="flex items-center gap-1.5 text-sm">
+              Meses anteriores
+              <select
+                value={mesesAntes}
+                onChange={(e) => setMesesAntes(Number(e.target.value))}
+                className="rounded-lg border border-black/15 bg-background px-2 py-1.5 text-sm dark:border-white/20"
+              >
+                {[...MESES_ANTES.filter((n) => n < anteriores), anteriores].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? "Ninguno" : n === anteriores ? `Todos (desde ${nombreMes(desde)})` : n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <span className="text-xs text-black/60 dark:text-white/60">
             {vista === "plan"
               ? "Todo lo previsto: lo confirmado más ingresos y gastos programados, cuotas, presupuestos y objetivos de ahorro."
@@ -138,18 +196,28 @@ export function VistaPrevision({
                 : "Arriba lo real, abajo lo planificado: cómo va cada mes contra el plan."}
           </span>
         </div>
+        {inicio < visibleDesde && (
+          <p className="text-xs text-black/60 dark:text-white/60">
+            En los meses pasados, lo planificado es lo que la previsión esperaba antes de que empezara cada mes (se
+            guarda solo al abrir esta pantalla).
+            {pasadosSinFoto.length > 0 &&
+              (seleccionado === BASE
+                ? ` ${mayuscula(pasadosSinFoto.map(nombreMes).join(", "))} no ${pasadosSinFoto.length === 1 ? "tiene" : "tienen"} esa foto guardada (la función es nueva): ahí lo planificado está recalculado con lo que pasó y queda casi igual a lo real.`
+                : " En un escenario no hay fotos: lo planificado de los meses pasados está recalculado y queda casi igual a lo real.")}
+          </p>
+        )}
         <Grilla
           prevision={
-            vista === "plan" ? prevision : vista === "real" ? real.filter((m) => m.mes <= hastaReal) : real
+            vista === "plan" ? planMostrado : vista === "real" ? real.filter((m) => m.mes <= hastaReal) : real
           }
-          plan={vista === "comparar" ? prevision : undefined}
+          plan={vista === "comparar" ? planMostrado : undefined}
           hastaReal={hastaReal}
           subcategorias={subcategorias}
           cuentas={nombresCuentas}
           conEndeudamiento={vista === "plan"}
         />
       </div>
-      <Balance plan={prevision} real={real} hastaReal={hastaReal} />
+      <Balance plan={planMostrado} real={real} hastaReal={hastaReal} tendencia={tendencia} sinFoto={pasadosSinFoto} />
       {escenarios.length > 0 && <Comparacion previsiones={previsiones} opciones={opciones} />}
     </div>
   );
@@ -1028,26 +1096,73 @@ function Comparacion({
   );
 }
 
-/** Lo que tenés menos lo que debés de tarjeta al cierre del mes. */
-const balanceDe = (m: MesPrevision) => m.disponible + m.disponible48h + m.reserva - m.deudaTarjetas;
 
 const SERIES = {
   plan: { nombre: "Planificado", clase: "stroke-[#2a78d6] dark:stroke-[#3987e5]", relleno: "fill-[#2a78d6] dark:fill-[#3987e5]" },
   real: { nombre: "Real", clase: "stroke-[#16a34a]", relleno: "fill-[#16a34a]" },
+  tendencia: { nombre: "Tendencia", clase: "stroke-[#d97706] dark:stroke-[#f59e0b]", relleno: "fill-[#d97706] dark:fill-[#f59e0b]" },
 };
 
+/** Línea SVG por los puntos que hay; un hueco (null) corta la línea. */
+function trazo(valores: (number | null)[], x: (i: number) => number, y: (v: number) => number): string {
+  let d = "";
+  let seguido = false;
+  valores.forEach((v, i) => {
+    if (v === null) {
+      seguido = false;
+      return;
+    }
+    d += `${seguido ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+    seguido = true;
+  });
+  return d;
+}
+
+/** Cómo se calcula la tendencia, en palabras simples. */
+function explicacionTendencia(t: Tendencia): string {
+  const base = t.base.length === 1 ? nombreMes(t.base[0]) : `${nombreMes(t.base[0])} a ${nombreMes(t.base[t.base.length - 1])}`;
+  const como =
+    t.metodo === "recta"
+      ? `Con los ingresos y gastos reales de ${base} se traza la línea que mejor sigue cómo vienen cambiando: si los gastos vienen subiendo, la tendencia los sigue subiendo al mismo ritmo.`
+      : `Se toma el promedio de los ingresos y gastos reales de ${base} y se supone que cada mes que viene se repite. Con ${MINIMO_PARA_RECTA} meses terminados o más, en vez del promedio sigue cómo vienen cambiando.`;
+  return `${como} Arranca del balance real al cierre de ${nombreMes(t.desde.mes)} y suma lo que entraría menos lo que saldría cada mes. No cuenta la plata de préstamos ni lo que tenés planificado: muestra hacia dónde vas si seguís como venís.`;
+}
+
 /** Balance al cierre de cada mes, planificado y real, con el detalle del mes al pasar el mouse. */
-function Balance({ plan, real, hastaReal }: { plan: MesPrevision[]; real: MesPrevision[]; hastaReal: Mes }) {
+function Balance({
+  plan,
+  real,
+  hastaReal,
+  tendencia,
+  sinFoto,
+}: {
+  plan: MesPrevision[];
+  real: MesPrevision[];
+  hastaReal: Mes;
+  /** Proyección de lo real de los meses terminados; null si todavía no hay meses terminados. */
+  tendencia: Tendencia | null;
+  /** Meses pasados sin foto de lo previsto: su planificado está recalculado y es casi igual a lo real. */
+  sinFoto: Mes[];
+}) {
   const [activo, setActivo] = useState<number | null>(null);
+  const [conTendencia, setConTendencia] = useState(false);
   const meses = plan.map((m) => m.mes);
   const valoresPlan = plan.map(balanceDe);
   const valoresReal = real.filter((m) => m.mes <= hastaReal).map(balanceDe);
+  // La tendencia arranca del balance real del último mes terminado (si se ve) y sigue con lo proyectado.
+  const valoresTendencia: (number | null)[] = meses.map((mes) =>
+    !conTendencia || !tendencia
+      ? null
+      : mes === tendencia.desde.mes
+        ? tendencia.desde.balance
+        : (tendencia.meses.find((t) => t.mes === mes)?.balance ?? null),
+  );
   if (meses.length < 2) return null;
 
   const ancho = 720;
   const alto = 240;
   const margen = { arriba: 16, derecha: 16, abajo: 28, izquierda: 64 };
-  const todos = [...valoresPlan, ...valoresReal, 0];
+  const todos = [...valoresPlan, ...valoresReal, ...valoresTendencia.filter((v) => v !== null), 0];
   const minimo = Math.min(...todos);
   const maximo = Math.max(...todos);
   const paso = escalon((maximo - minimo) / 4 || 1);
@@ -1055,7 +1170,7 @@ function Balance({ plan, real, hastaReal }: { plan: MesPrevision[]; real: MesPre
   const hastaY = Math.ceil(maximo / paso) * paso || paso;
   const x = (i: number) => margen.izquierda + (i * (ancho - margen.izquierda - margen.derecha)) / (meses.length - 1);
   const y = (v: number) => margen.arriba + ((hastaY - v) * (alto - margen.arriba - margen.abajo)) / (hastaY - desdeY);
-  const linea = (valores: number[]) => valores.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const linea = (valores: (number | null)[]) => trazo(valores, x, y);
   const marcas = Array.from({ length: Math.round((hastaY - desdeY) / paso) + 1 }, (_, i) => desdeY + i * paso);
   const compacto = (v: number) => {
     const p = Math.round(v / 100);
@@ -1087,6 +1202,26 @@ function Balance({ plan, real, hastaReal }: { plan: MesPrevision[]; real: MesPre
             </svg>
             Real
           </span>
+          {conTendencia && tendencia && (
+            <span className="flex items-center gap-1.5">
+              <svg width="22" height="8" aria-hidden>
+                <line x1="0" y1="4" x2="22" y2="4" strokeWidth="2" strokeDasharray="2 3" className={SERIES.tendencia.clase} />
+              </svg>
+              Tendencia
+            </span>
+          )}
+          <label
+            className={`flex items-center gap-1.5 ${tendencia ? "cursor-pointer" : "opacity-50"}`}
+            title={tendencia ? undefined : "Hace falta al menos un mes terminado con movimientos confirmados."}
+          >
+            <input
+              type="checkbox"
+              checked={conTendencia}
+              disabled={!tendencia}
+              onChange={(e) => setConTendencia(e.target.checked)}
+            />
+            Ver tendencia
+          </label>
         </div>
       </div>
       <div className="relative rounded-xl border border-black/10 p-3 dark:border-white/15">
@@ -1128,6 +1263,20 @@ function Balance({ plan, real, hastaReal }: { plan: MesPrevision[]; real: MesPre
           )}
           <path d={linea(valoresPlan)} fill="none" strokeWidth={2} strokeDasharray="6 4" className={SERIES.plan.clase} />
           <path d={linea(valoresReal)} fill="none" strokeWidth={2} className={SERIES.real.clase} />
+          <path d={linea(valoresTendencia)} fill="none" strokeWidth={2} strokeDasharray="2 3" className={SERIES.tendencia.clase} />
+          {valoresTendencia.map(
+            (v, i) =>
+              v !== null && (
+                <circle
+                  key={`t${i}`}
+                  cx={x(i)}
+                  cy={y(v)}
+                  r={activo === i ? 4.5 : 3}
+                  className={`${SERIES.tendencia.relleno} stroke-background`}
+                  strokeWidth={2}
+                />
+              ),
+          )}
           {valoresPlan.map((v, i) => (
             <circle
               key={`p${i}`}
@@ -1170,13 +1319,27 @@ function Balance({ plan, real, hastaReal }: { plan: MesPrevision[]; real: MesPre
             }}
           >
             <div className="font-medium">{nombreMes(meses[activo])}</div>
-            <div className="tabular-nums">Planificado: {conSigno(valoresPlan[activo])}</div>
+            <div className="tabular-nums">
+              Planificado: {conSigno(valoresPlan[activo])}
+              {sinFoto.includes(meses[activo]) && <span className="text-black/50 dark:text-white/50"> (recalculado)</span>}
+            </div>
             <div className="tabular-nums">
               Real: {activo < valoresReal.length ? conSigno(valoresReal[activo]) : "todavía no"}
             </div>
+            {activo < valoresReal.length && (
+              <div className="tabular-nums">
+                Diferencia: {conSigno(valoresReal[activo] - valoresPlan[activo])}
+              </div>
+            )}
+            {valoresTendencia[activo] !== null && (
+              <div className="tabular-nums">Tendencia: {conSigno(valoresTendencia[activo]!)}</div>
+            )}
           </div>
         )}
       </div>
+      {conTendencia && tendencia && (
+        <p className="mt-2 text-sm text-black/60 dark:text-white/60">{explicacionTendencia(tendencia)}</p>
+      )}
       <details className="mt-2 text-sm text-black/60 dark:text-white/60">
         <summary className="cursor-pointer">Ver como tabla</summary>
         <table className="mt-2 text-sm tabular-nums">
@@ -1184,19 +1347,33 @@ function Balance({ plan, real, hastaReal }: { plan: MesPrevision[]; real: MesPre
             <tr>
               <th className="pr-6 text-left font-medium">Mes</th>
               <th className="pr-6 text-right font-medium">Planificado</th>
-              <th className="text-right font-medium">Real</th>
+              <th className="pr-6 text-right font-medium">Real</th>
+              <th className={`text-right font-medium ${conTendencia && tendencia ? "pr-6" : ""}`}>Diferencia</th>
+              {conTendencia && tendencia && <th className="text-right font-medium">Tendencia</th>}
             </tr>
           </thead>
           <tbody>
             {meses.map((m, i) => (
               <tr key={m}>
                 <td className="pr-6">{nombreMes(m)}</td>
-                <td className="pr-6 text-right">{conSigno(valoresPlan[i])}</td>
-                <td className="text-right">{i < valoresReal.length ? conSigno(valoresReal[i]) : "–"}</td>
+                <td className="pr-6 text-right">
+                  {conSigno(valoresPlan[i])}
+                  {sinFoto.includes(m) && " *"}
+                </td>
+                <td className="pr-6 text-right">{i < valoresReal.length ? conSigno(valoresReal[i]) : "–"}</td>
+                <td className={`text-right ${conTendencia && tendencia ? "pr-6" : ""}`}>
+                  {i < valoresReal.length ? conSigno(valoresReal[i] - valoresPlan[i]) : "–"}
+                </td>
+                {conTendencia && tendencia && (
+                  <td className="text-right">{valoresTendencia[i] !== null ? conSigno(valoresTendencia[i]!) : "–"}</td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
+        {sinFoto.length > 0 && (
+          <p className="mt-1 text-xs">* Sin foto de lo previsto: recalculado con lo que pasó, casi igual a lo real.</p>
+        )}
       </details>
     </section>
   );

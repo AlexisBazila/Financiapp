@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { cargarHogar } from "@/lib/datos/cargar";
+import { cargarFotos, guardarFotos } from "@/lib/datos/fotos";
 import { etiqueta } from "@/lib/datos/categorias";
 import { hoy, mesDe, mesesEntre, nombreMes } from "@/lib/finanzas/fechas";
+import { calcularPrevision } from "@/lib/finanzas/prevision";
 import { requerirUsuario } from "@/lib/supabase/servidor";
 import { boton, textoSuave } from "../estilos";
 import { VistaPrevision } from "../vista-prevision";
@@ -36,6 +38,9 @@ export default async function Prevision() {
   const desde = hogar.mesInicio;
   const visibleDesde = mesActual > desde ? mesActual : desde;
   const meses = mesesEntre(desde, visibleDesde) + MESES_ADELANTE;
+  // Lo que se prevé para este mes y el que viene queda guardado, para compararlo con lo real cuando pase.
+  const fotos = await cargarFotos(supabase);
+  await guardarFotos(supabase, hogar.id, mesActual, calcularPrevision(datos, { desde, meses, mesActual, hoy: fecha }), fotos);
 
   return (
     <>
@@ -52,6 +57,7 @@ export default async function Prevision() {
         mesActual={mesActual}
         hoy={fecha}
         subcategorias={subcategorias}
+        fotos={fotos}
       />
     </>
   );
