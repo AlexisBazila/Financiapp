@@ -760,6 +760,13 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
           aportesSueltos += Math.round(m.monto * cambioDe(cuenta));
         continue;
       }
+      // Un gasto pagado desde una cuenta de ahorro (o la pérdida de una inversión) sale del ahorro, no de
+      // la plata para gastar: baja el ahorro del mes para que el resto no cambie.
+      if (m.tipo === "egreso") {
+        const cuenta = cuentas.get(m.cuentaId);
+        if (cuenta && esAhorro(cuenta)) aportesSueltos -= Math.round(m.monto * cambioDe(cuenta));
+        continue;
+      }
       if (m.tipo !== "transferencia") continue;
       const origen = cuentas.get(m.cuentaId);
       const destino = cuentas.get(m.cuentaDestinoId ?? "");

@@ -31,8 +31,16 @@ export async function guardarCuenta(id: string | null, _: Resultado, form: FormD
   const moneda = esTarjeta ? "ARS" : texto(form, "moneda") || "ARS";
   if (!esMoneda(moneda)) return { error: "Elegí la moneda." };
   // Otra moneda hay que cambiarla para gastarla: no es disponible inmediato ni reserva.
-  const disponibilidad = esTarjeta ? "inmediata" : moneda !== "ARS" ? "48h" : texto(form, "disponibilidad");
+  let disponibilidad = esTarjeta ? "inmediata" : moneda !== "ARS" ? "48h" : texto(form, "disponibilidad");
   if (!DISPONIBILIDADES.includes(disponibilidad)) return { error: "Elegí la disponibilidad." };
+  if (id) {
+    // Una inversión (sección Inversiones) sigue siendo una cuenta de inversión disponible no inmediato.
+    const { data: inversion } = await supabase.from("inversiones").select("cuenta_id").eq("cuenta_id", id).maybeSingle();
+    if (inversion) {
+      if (tipo !== "inversion") return { error: "Es una inversión: tiene que quedar como cuenta de inversión." };
+      disponibilidad = "48h";
+    }
+  }
 
   const titular = texto(form, "titular").slice(0, 40) || null;
   const fila: Record<string, unknown> = {

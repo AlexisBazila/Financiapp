@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Datos, Escenario, Mes, Presupuesto } from "@/lib/finanzas/tipos";
+import type { Inversion } from "@/lib/finanzas/inversiones";
 import { aCategoria, conCategoria, type Categoria, type FilaCategoria } from "./categorias";
 import {
   aCuenta,
   aDeuda,
   aEscenario,
+  aInversion,
   aMovimiento,
   aObjetivo,
   aPlanCuotas,
@@ -16,6 +18,7 @@ import {
   type FilaCuenta,
   type FilaDeuda,
   type FilaEscenario,
+  type FilaInversion,
   type FilaMovimiento,
   type FilaObjetivo,
   type FilaPlanCuotas,
@@ -44,6 +47,8 @@ export interface DatosHogar {
   contrapartes: string[];
   /** Tipos de cambio cargados, por moneda. */
   cotizaciones: Record<string, { valor: number; fuente: string; actualizada: string }>;
+  /** Datos propios de las cuentas que son inversiones (sin la tabla todavía, ninguna). */
+  inversiones: Inversion[];
 }
 
 function masUsadas(nombres: (string | undefined)[]): string[] {
@@ -73,6 +78,7 @@ export async function cargarHogar(supabase: SupabaseClient): Promise<DatosHogar>
     cotizaciones,
     objetivos,
     deudas,
+    inversiones,
   ] = await Promise.all([
       supabase.from("hogares").select("id, nombre, mes_inicio").order("creado").limit(1),
       supabase.from("cuentas").select("*").order("creado"),
@@ -87,6 +93,7 @@ export async function cargarHogar(supabase: SupabaseClient): Promise<DatosHogar>
       supabase.from("cotizaciones").select("moneda, valor, fuente, actualizada"),
       supabase.from("objetivos_ahorro").select("*").order("creado"),
       supabase.from("deudas").select("*").order("creado"),
+      supabase.from("inversiones").select("*").order("creado"),
     ]);
 
   const [filaHogar] = sinError<{ id: string; nombre: string; mes_inicio: string }[]>(hogares);
@@ -130,6 +137,8 @@ export async function cargarHogar(supabase: SupabaseClient): Promise<DatosHogar>
     presupuestos: listaPresupuestos,
     cuentasActivas: filasCuentas.filter((c) => !c.archivada).map((c) => c.id),
     cotizaciones: listaCotizaciones,
+    // Si todavía no se pegó la migración 0020, la tabla no existe: la app sigue andando sin inversiones.
+    inversiones: inversiones.error ? [] : (inversiones.data as FilaInversion[]).map(aInversion),
     contrapartes: masUsadas(
       [...datos.movimientos, ...datos.planesCuotas, ...datos.prestamos, ...datos.recurrentes, ...(datos.deudas ?? [])].map((x) => x.contraparte),
     ),

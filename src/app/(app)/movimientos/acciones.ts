@@ -100,6 +100,17 @@ export async function guardarMovimiento(base: Base | null, _: Resultado, form: F
     if (!esAhorro(ahorro)) return { error: "Elegí una cuenta de ahorro o inversión." };
     if (esAhorro(otra)) return { error: "La otra cuenta tiene que ser una para gastar, no de ahorro." };
   }
+  if (tipo === "transferencia") {
+    // A una inversión solo puede entrar plata desde su cuenta dueña (sin la tabla todavía, no hay ninguna).
+    const { data } = await supabase
+      .from("inversiones")
+      .select("cuenta_duena_id")
+      .eq("cuenta_id", destinoId)
+      .maybeSingle();
+    if (data && data.cuenta_duena_id !== cuentaId) {
+      return { error: "A esa inversión solo puede entrar plata desde su cuenta dueña." };
+    }
+  }
   // En un reparto, la categoría del movimiento es solo para identificarlo (su ícono en la lista): la
   // elegida aparte o, si no, la de la primera parte. Lo que cuenta son las partes.
   const principal =

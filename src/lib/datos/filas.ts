@@ -16,6 +16,7 @@ import type {
   Presupuesto,
   Recurrente,
 } from "@/lib/finanzas/tipos";
+import { esClaseInversion, type Inversion } from "@/lib/finanzas/inversiones";
 
 export interface FilaCuenta {
   id: string;
@@ -347,5 +348,27 @@ export function aDeuda(fila: FilaDeuda): Deuda {
         ...(c.vencimiento ? { vencimiento: c.vencimiento } : {}),
       }))
       .sort((a, b) => a.numero - b.numero),
+  };
+}
+
+export interface FilaInversion {
+  cuenta_id: string;
+  clase: string;
+  cuenta_duena_id: string;
+  plazo_ingreso_dias: number;
+  plazo_retiro_dias: number;
+  dias_habiles: boolean;
+  notas: string | null;
+}
+
+export function aInversion(fila: FilaInversion): Inversion {
+  return {
+    cuentaId: fila.cuenta_id,
+    clase: esClaseInversion(fila.clase) ? fila.clase : "otro",
+    cuentaDuenaId: fila.cuenta_duena_id,
+    plazoIngresoDias: fila.plazo_ingreso_dias,
+    plazoRetiroDias: fila.plazo_retiro_dias,
+    diasHabiles: fila.dias_habiles,
+    ...(fila.notas ? { notas: fila.notas } : {}),
   };
 }
