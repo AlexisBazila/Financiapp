@@ -11,7 +11,7 @@ préstamos, ingresos y gastos recurrentes (con confirmación mensual), categorí
 y color, movimientos por mes que se confirman y concilian con el banco (con el comercio o la persona
 de cada pago, como figura en el resumen), presupuestos
 mensuales por categorías (de todas las cuentas o de algunas), objetivos de ahorro e inversión (monto fijo
-o porcentaje de los ingresos), la vista de cada cuenta y la previsión (planificada, real o comparadas)
+o porcentaje de los ingresos), inversiones (FCI, plazo fijo, CEDEARs, bonos…) vinculadas a una cuenta dueña, con plazos de acreditación de aportes y retiros y rendimientos cargados a mano, la vista de cada cuenta y la previsión (planificada, real o comparadas)
 con los datos guardados en Supabase. `/ejemplo` muestra la previsión con datos de muestra.
 
 ## Configurar Supabase y Vercel
@@ -41,6 +41,7 @@ npm test        # tests del motor de previsión
   - `tarjeta.ts`: a qué resumen entra cada compra según el cierre de cada mes.
   - `estado-tarjeta.ts`: período de cada resumen, deuda total, deuda del período y disponible del límite.
   - `recurrentes.ts`: ocurrencias mensuales, pendientes hasta confirmarlas.
+  - `inversiones.ts`: plazos de acreditación (días hábiles o corridos) y resumen de aportes, retiros y rendimientos.
   - `escenarios.ts`: simulaciones como diferencias sobre el plan base; aplicar y archivar.
   - `prevision.ts`: la grilla mes a mes (ingresos, egresos, disponible, reserva, deuda de tarjetas).
 - `src/lib/datos/`: lectura de Supabase, conversión al modelo del motor y categorías.
