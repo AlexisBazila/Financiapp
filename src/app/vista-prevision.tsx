@@ -404,6 +404,8 @@ function Grilla({
     );
   const hayRetiros =
     (plan ?? prevision).some((m) => m.retirosAhorro !== 0) || prevision.some((m) => m.retirosAhorro !== 0);
+  const hayNoContables =
+    (plan ?? prevision).some((m) => m.noContables !== 0) || prevision.some((m) => m.noContables !== 0);
   const hayAportesSueltos =
     (plan ?? prevision).some((m) => m.aportesSueltos !== 0) || prevision.some((m) => m.aportesSueltos !== 0);
   /** Lo que hay en las cuentas de ahorro e inversión (reserva y no inmediatas) al cierre del mes. */
@@ -659,6 +661,13 @@ function Grilla({
                 "italic",
                 azul,
               )}
+            {hayNoContables &&
+              fila(
+                "⇄ Cuentas no contables",
+                (m: MesPrevision) => m.noContables,
+                "italic",
+                signo,
+              )}
             <tr className={total}>
               <th
                 scope="row"
@@ -668,6 +677,7 @@ function Grilla({
                 Total activos
                 <div className="text-xs font-normal text-black/50 dark:text-white/50">
                   sobrante anterior + ingresos{hayRetiros ? " + sacado de ahorro" : ""}
+                  {hayNoContables ? " ± cuentas no contables" : ""}
                 </div>
               </th>
               {prevision.map((m, i) => (

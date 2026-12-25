@@ -1214,3 +1214,79 @@ describe("presupuestos cada N meses", () => {
     expect(meses.map((m) => m.presupuestos.length)).toEqual([1, 0, 0, 1]);
   });
 });
+
+describe("cuentas no contables", () => {
+  const ajena: Cuenta = {
+    id: "ajena",
+    nombre: "Cuenta de mamá",
+    tipo: "banco",
+    disponibilidad: "no_contable",
+    saldoInicial: 100_000_00,
+  };
+  const mov = (id: string, tipo: Movimiento["tipo"], cuentaId: string, monto: number, destino?: string): Movimiento => ({
+    id,
+    fecha: "2026-11-10",
+    descripcion: id,
+    tipo,
+    monto,
+    cuentaId,
+    ...(destino ? { cuentaDestinoId: destino } : {}),
+    categoria: "Varios",
+    estado: "real",
+    origen: { tipo: "manual" },
+  });
+  const datos = (movimientos: Movimiento[]): Datos => ({
+    ...vacio(),
+    cuentas: [{ ...banco, saldoInicial: 500_000_00 }, ahorro, visa, ajena],
+    movimientos,
+  });
+
+  it("sus ingresos y gastos cambian su saldo pero no son ingresos ni gastos del hogar", () => {
+    const [nov] = calcularPrevision(
+      datos([mov("cobro", "ingreso", "ajena", 30_000_00), mov("pago", "egreso", "ajena", 10_000_00)]),
+      { desde: "2026-11", meses: 1 },
+    );
+    expect(nov.saldos.ajena).toBe(120_000_00);
+    expect(nov).toMatchObject({ ingresos: 0, egresos: 0, egresosCuentas: 0, resto: 500_000_00 });
+    expect(nov.egresosPorCategoria).toEqual({});
+  });
+
+  it("su saldo no suma al disponible, al ahorro ni a la reserva: va aparte", () => {
+    const [nov] = calcularPrevision(datos([]), { desde: "2026-11", meses: 1 });
+    expect(nov).toMatchObject({ disponible: 500_000_00, disponible48h: 0, reserva: 0, noContable: 100_000_00 });
+    expect(nov.sobranteAnterior).toBe(500_000_00);
+  });
+
+  it("pasar plata entre ella y una cuenta para gastar cambia el resto sin ser ingreso ni gasto", () => {
+    const [nov] = calcularPrevision(
+      datos([mov("a", "transferencia", "banco", 50_000_00, "ajena"), mov("b", "transferencia", "ajena", 20_000_00, "banco")]),
+      { desde: "2026-11", meses: 1 },
+    );
+    expect(nov).toMatchObject({
+      ingresos: 0,
+      egresos: 0,
+      noContables: -30_000_00,
+      totalActivos: 470_000_00,
+      resto: 470_000_00,
+      disponible: 470_000_00,
+      noContable: 130_000_00,
+      retirosAhorro: 0,
+      aportesSueltos: 0,
+    });
+  });
+
+  it("no entra en los presupuestos de todas las cuentas", () => {
+    const p: Presupuesto = {
+      id: "super",
+      nombre: "Súper",
+      icono: "🛒",
+      monto: 100_000_00,
+      categoriaIds: ["c1"],
+      cuentaId: "banco",
+      desde: "2026-11",
+    };
+    const gasto = { ...mov("g", "egreso", "ajena", 40_000_00), categoriaId: "c1" };
+    const [nov] = calcularPrevision({ ...datos([gasto]), presupuestos: [p] }, { desde: "2026-11", meses: 1 });
+    expect(nov.presupuestos[0].gastado).toBe(0);
+  });
+});

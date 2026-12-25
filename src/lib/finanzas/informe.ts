@@ -290,6 +290,9 @@ export function armarInforme(datos: Datos, opciones: OpcionesInforme): Informe {
       ["Deuda de tarjetas", "", "ARS", "", $(-m.deudaTarjetas)],
       ["Cuotas que faltan pagar (compras y préstamos)", "", "ARS", "", $(-m.cuotasFuturas)],
       ["Deudas sin pagar", "", "ARS", "", $(-m.deudasPendientes)],
+      ...(m.noContable !== 0
+        ? [["Cuentas no contables (no suman al patrimonio)", "", "ARS", "", $(m.noContable)] as Celda[]]
+        : []),
       [
         "PATRIMONIO NETO",
         "",

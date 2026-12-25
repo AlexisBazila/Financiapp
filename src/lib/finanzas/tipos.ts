@@ -14,8 +14,10 @@ export type Centavos = number;
  * - inmediata: se puede gastar ya (efectivo, caja de ahorro, billetera).
  * - 48h: se puede usar pero hay que esperar el rescate (inversiones líquidas).
  * - reserva: ahorro apartado; cuenta para el patrimonio pero no como disponible.
+ * - no_contable: registra movimientos pero no cuenta en la previsión: sus ingresos y gastos no son del hogar
+ *   y su saldo no suma al disponible, al ahorro ni al patrimonio (por ejemplo, plata de otra persona).
  */
-export type Disponibilidad = "inmediata" | "48h" | "reserva";
+export type Disponibilidad = "inmediata" | "48h" | "reserva" | "no_contable";
 
 export interface CicloTarjeta {
   /** Mes del resumen, por ejemplo "2026-11". */
