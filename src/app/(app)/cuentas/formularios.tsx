@@ -99,27 +99,34 @@ export function FormularioCuenta({ titulares, inicial }: { titulares: string[]; 
         </select>
       </label>
       <CampoTitular titulares={titulares} inicial={inicial?.titular} />
-      {moneda !== "ARS" ? (
-        <p className="self-end pb-2 text-sm text-black/60 dark:text-white/60">
-          Cuenta como disponible no inmediato: hay que cambiar la moneda para usarla.
-        </p>
-      ) : (
-        <label className={etiqueta}>
-          Disponibilidad
+      <label className={etiqueta}>
+        Disponibilidad
+        {moneda !== "ARS" ? (
+          <select
+            name="disponibilidad"
+            defaultValue={inicial?.disponibilidad === "no_contable" ? "no_contable" : "48h"}
+            key={`${tipo}-${moneda}`}
+            className={campo}
+          >
+            <option value="48h">Disponible no inmediato (hay que cambiar la moneda)</option>
+            <option value="no_contable">No contable (no suma en previsión ni patrimonio)</option>
+          </select>
+        ) : (
           <select
             name="disponibilidad"
             defaultValue={
               inicial?.tipo === tipo && inicial.disponibilidad ? inicial.disponibilidad : tipo === "inversion" ? "48h" : "inmediata"
             }
-            key={tipo}
+            key={`${tipo}-${moneda}`}
             className={campo}
           >
             <option value="inmediata">Disponible para gastar</option>
             <option value="48h">Disponible no inmediato (FCI, plazo fijo…)</option>
             <option value="reserva">Reserva de ahorro</option>
+            <option value="no_contable">No contable (no suma en previsión ni patrimonio)</option>
           </select>
-        </label>
-      )}
+        )}
+      </label>
       <div className="flex items-center gap-3 sm:col-span-2">
         <button type="submit" disabled={pendiente} className={boton}>
           {inicial ? "Guardar cambios" : "Agregar cuenta"}

@@ -93,7 +93,10 @@ export async function guardarMovimiento(base: Base | null, _: Resultado, form: F
     const esAhorro = (id: string) => {
       const c = data?.find((x) => x.id === id);
       return Boolean(
-        c && c.tipo !== "tarjeta" && (c.disponibilidad !== "inmediata" || (c.moneda && c.moneda !== "ARS")),
+        c &&
+          c.tipo !== "tarjeta" &&
+          c.disponibilidad !== "no_contable" &&
+          (c.disponibilidad !== "inmediata" || (c.moneda && c.moneda !== "ARS")),
       );
     };
     const [ahorro, otra] = tipoElegido === "ingreso_ahorro" ? [destinoId, cuentaId] : [cuentaId, destinoId];

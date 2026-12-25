@@ -138,6 +138,8 @@ export interface MesPrevision {
   disponible48h: Centavos;
   /** Ahorro apartado. */
   reserva: Centavos;
+  /** Saldo de las cuentas no contables: se muestra aparte y no suma al disponible ni al patrimonio. */
+  noContable: Centavos;
   /** Resúmenes cerrados todavía no pagados más lo consumido en el ciclo abierto. */
   deudaTarjetas: Centavos;
   /** Compras con tarjeta de los resúmenes que cierran este mes: la deuda que se paga el mes siguiente. */
@@ -175,11 +177,19 @@ export interface MesPrevision {
    */
   retirosAhorro: Centavos;
   /**
+   * Lo pasado en el mes entre cuentas no contables y las cuentas para gastar (o tarjetas): positivo si
+   * entró plata para gastar, negativo si salió. Suma a `totalActivos`.
+   */
+  noContables: Centavos;
+  /**
    * El resto del mes anterior: lo que sobró sin asignar (positivo) o lo que faltó (negativo). En el primer
    * mes, la plata disponible para gastar al comienzo del mes.
    */
   sobranteAnterior: Centavos;
-  /** Toda la plata con la que se cuenta en el mes: sobrante anterior + ingresos + lo sacado de ahorro. */
+  /**
+   * Toda la plata con la que se cuenta en el mes: sobrante anterior + ingresos + lo sacado de ahorro + lo
+   * traído de cuentas no contables (menos lo pasado a ellas).
+   */
   totalActivos: Centavos;
   /** total activos - gastos del mes - ahorro del mes. Pasa al mes siguiente. */
   resto: Centavos;
@@ -275,7 +285,15 @@ export function mesDeGasto(mov: Movimiento, cuentas: Map<string, Cuenta>): Mes {
 
 /** Cuenta de ahorro o inversión: no es tarjeta y su plata no está para gastar ya. */
 export function esAhorro(c: Cuenta): boolean {
-  return !c.tarjeta && disponibilidadDe(c) !== "inmediata";
+  return !c.tarjeta && disponibilidadDe(c) !== "inmediata" && !esNoContable(c);
+}
+
+/**
+ * Cuenta no contable: registra movimientos y tiene saldo, pero no cuenta en la previsión (ni sus ingresos y
+ * gastos ni su saldo). Las tarjetas siempre cuentan.
+ */
+export function esNoContable(c: Cuenta | undefined): boolean {
+  return Boolean(c && !c.tarjeta && c.disponibilidad === "no_contable");
 }
 
 /** Cuenta con plata para gastar ya (no tarjeta). */
@@ -285,6 +303,7 @@ function paraGastar(c: Cuenta): boolean {
 
 /** Cuentas en otra moneda: cuentan como no inmediatas, porque hay que cambiarlas para gastarlas. */
 export function disponibilidadDe(c: Cuenta): Cuenta["disponibilidad"] {
+  if (c.disponibilidad === "no_contable") return c.disponibilidad;
   return c.moneda && c.moneda !== "ARS" ? "48h" : c.disponibilidad;
 }
 
@@ -461,7 +480,10 @@ function efectosDeGasto(
         mes: mesDe(mov.fecha),
         cuentaId: cuenta.id,
         ...enSaldo(mov, cuenta, signo * mov.monto),
-        flujo: { tipo, categoria, monto: enPesos, certeza, cuota, item, movimiento: movimiento(1) },
+        // En una cuenta no contable solo cambia el saldo: no es ingreso ni gasto del hogar.
+        ...(esNoContable(cuenta)
+          ? {}
+          : { flujo: { tipo, categoria, monto: enPesos, certeza, cuota, item, movimiento: movimiento(1) } }),
       },
     ];
   }
@@ -511,6 +533,8 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
   const cuentas = new Map(datos.cuentas.map((c) => [c.id, c]));
 
   const todos = expandir(datos, opciones.desde, hasta);
+  /** Lo de las cuentas no contables no cuenta como cuota ni como deuda del hogar. */
+  const contable = (m: Movimiento) => !esNoContable(cuentas.get(m.cuentaId));
   const movimientos = todos.filter((m) => estados.has(m.estado) && (!opciones.soloConciliados || m.conciliado));
   const efectos: Efecto[] = movimientos.flatMap((m) => efectosDe(m, cuentas, opciones.desde));
 
@@ -552,7 +576,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
   // Cuotas por mes de pago, para la deuda en cuotas (se cuentan aunque se filtre por estado).
   const cuotasPorMes = new Map<Mes, Centavos>();
   for (const m of todos) {
-    if (claveCuota(m.origen) && m.tipo === "egreso") {
+    if (claveCuota(m.origen) && m.tipo === "egreso" && contable(m)) {
       const mes = mesDePago(m, cuentas);
       // En pesos, para compararlas con los ingresos (una cuota en dólares con la tarjeta).
       const cuenta = cuentas.get(m.cuentaId);
@@ -564,13 +588,13 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
   // Las deudas van aparte: se pagan cuando conviene, y lo que no se pagó se sigue debiendo.
   const esDeuda = (m: Movimiento) => m.origen.tipo === "deuda";
   const cuotasPorMesDeGasto: { mes: Mes; monto: Centavos; tarjeta: boolean }[] = todos
-    .filter((m) => claveCuota(m.origen) && m.tipo === "egreso" && !esDeuda(m))
+    .filter((m) => claveCuota(m.origen) && m.tipo === "egreso" && !esDeuda(m) && contable(m))
     .map((m) => ({ mes: mesDeGasto(m, cuentas), monto: m.monto, tarjeta: Boolean(cuentas.get(m.cuentaId)?.tarjeta) }));
   const cuotasGastoDespuesDe = (mes: Mes, sinTarjeta = false) =>
     cuotasPorMesDeGasto.reduce((total, c) => (c.mes > mes && !(sinTarjeta && c.tarjeta) ? total + c.monto : total), 0);
   const cuotasPorMesSinDeudas = new Map<Mes, Centavos>();
   for (const m of todos) {
-    if (claveCuota(m.origen) && m.tipo === "egreso" && !esDeuda(m)) {
+    if (claveCuota(m.origen) && m.tipo === "egreso" && !esDeuda(m) && contable(m)) {
       const mes = mesDePago(m, cuentas);
       const cuenta = cuentas.get(m.cuentaId);
       const monto = cuenta ? Math.round(m.monto * cambioDe(cuenta)) : m.monto;
@@ -584,7 +608,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
   // se sigue debiendo aunque su mes haya pasado.
   const contados = new Set(movimientos);
   const cuotasDeDeudas = todos
-    .filter((m) => esDeuda(m) && m.tipo === "egreso")
+    .filter((m) => esDeuda(m) && m.tipo === "egreso" && contable(m))
     .map((m) => {
       const cuenta = cuentas.get(m.cuentaId);
       return {
@@ -709,7 +733,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
       if (mes < o.desde || (o.hasta && mes > o.hasta)) continue;
       const origen = cuentas.get(o.cuentaOrigenId);
       const destino = cuentas.get(o.cuentaDestinoId);
-      if (!origen || !destino) continue;
+      if (!origen || !destino || esNoContable(origen) || esNoContable(destino)) continue;
       const objetivo = montoObjetivo(o, mes, ingresos / cambioDe(origen));
       // Cuenta lo que se transfiere a la cuenta de destino y también lo que entra directo a ella como
       // ingreso (un cobro que queda ahí como ahorro), si es de ahorro: no hace falta pasarlo de otra cuenta.
@@ -752,6 +776,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
     const destinosDeObjetivos = new Set(objetivos.map((o) => o.cuentaDestinoId));
     let aportesSueltos = 0;
     let retirosAhorro = 0;
+    let noContables = 0;
     for (const m of movimientos) {
       if (mesDe(m.fecha) !== mes) continue;
       if (m.tipo === "ingreso") {
@@ -765,14 +790,16 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
       const destino = cuentas.get(m.cuentaDestinoId ?? "");
       if (!origen || !destino) continue;
       const enPesos = Math.round(m.monto * cambioDe(origen));
-      if (esAhorro(origen) && (destino.tarjeta || paraGastar(destino))) retirosAhorro += enPesos;
+      if (esNoContable(origen) && (destino.tarjeta || paraGastar(destino))) noContables += enPesos;
+      else if (paraGastar(origen) && esNoContable(destino)) noContables -= enPesos;
+      else if (esAhorro(origen) && (destino.tarjeta || paraGastar(destino))) retirosAhorro += enPesos;
       else if (paraGastar(origen) && esAhorro(destino) && !destinosDeObjetivos.has(destino.id))
         aportesSueltos += enPesos;
     }
     ahorroDelMes += aportesSueltos;
 
     const sobranteAnterior = restoAnterior;
-    const totalActivos = sobranteAnterior + ingresos + retirosAhorro;
+    const totalActivos = sobranteAnterior + ingresos + retirosAhorro + noContables;
     // Las compras con tarjeta se cuentan como gasto el mes del cierre, pero la plata sale cuando vence.
     const gastosDelMes = egresosCuentas + venceTarjetas;
     restoAnterior = totalActivos - gastosDelMes - ahorroDelMes;
@@ -780,10 +807,12 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
     let disponible = 0;
     let disponible48h = 0;
     let reserva = 0;
+    let noContable = 0;
     let deudaTarjetas = 0;
     for (const c of datos.cuentas) {
       const saldo = Math.round(saldos[c.id] * cambioDe(c));
       if (c.tarjeta) deudaTarjetas += saldo;
+      else if (esNoContable(c)) noContable += saldo;
       else if (disponibilidadDe(c) === "inmediata") disponible += saldo;
       else if (disponibilidadDe(c) === "48h") disponible48h += saldo;
       else reserva += saldo;
@@ -813,6 +842,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
       disponible,
       disponible48h,
       reserva,
+      noContable,
       deudaTarjetas,
       consumoTarjetas,
       venceTarjetas,
@@ -827,6 +857,7 @@ export function calcularPrevision(datos: Datos, opciones: OpcionesPrevision): Me
       ahorroDelMes,
       aportesSueltos,
       retirosAhorro,
+      noContables,
       sobranteAnterior,
       totalActivos,
       resto: restoAnterior,
@@ -865,7 +896,13 @@ function resumenPresupuesto(
   const categorias = new Set(p.categoriaIds);
   const elegidas = p.cuentaIds && new Set(p.cuentaIds);
   const delMes = movimientos
-    .filter((m) => m.tipo === "egreso" && (!elegidas || elegidas.has(m.cuentaId)) && mesDeGasto(m, cuentas) === mes)
+    .filter(
+      (m) =>
+        m.tipo === "egreso" &&
+        (!elegidas || elegidas.has(m.cuentaId)) &&
+        !esNoContable(cuentas.get(m.cuentaId)) &&
+        mesDeGasto(m, cuentas) === mes,
+    )
     .flatMap((m): MovimientoDetalle[] => {
       // De un movimiento repartido cuenta solo lo de las categorías del presupuesto.
       const enCategorias = partesDe(m)

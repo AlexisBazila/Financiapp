@@ -12,7 +12,7 @@ export interface Resultado {
 }
 
 const TIPOS = ["efectivo", "banco", "billetera", "inversion", "tarjeta"];
-const DISPONIBILIDADES = ["inmediata", "48h", "reserva"];
+const DISPONIBILIDADES = ["inmediata", "48h", "reserva", "no_contable"];
 
 /** Crea una cuenta (`id` null) o cambia una existente. */
 export async function guardarCuenta(id: string | null, _: Resultado, form: FormData): Promise<Resultado> {
@@ -30,8 +30,13 @@ export async function guardarCuenta(id: string | null, _: Resultado, form: FormD
   // Las tarjetas van en pesos: las compras en dólares se ven en pesos en el resumen.
   const moneda = esTarjeta ? "ARS" : texto(form, "moneda") || "ARS";
   if (!esMoneda(moneda)) return { error: "Elegí la moneda." };
-  // Otra moneda hay que cambiarla para gastarla: no es disponible inmediato ni reserva.
-  const disponibilidad = esTarjeta ? "inmediata" : moneda !== "ARS" ? "48h" : texto(form, "disponibilidad");
+  // Otra moneda hay que cambiarla para gastarla: no es disponible inmediato ni reserva (sí puede ser no contable).
+  const elegida = texto(form, "disponibilidad");
+  const disponibilidad = esTarjeta
+    ? "inmediata"
+    : moneda !== "ARS" && elegida !== "no_contable"
+      ? "48h"
+      : elegida;
   if (!DISPONIBILIDADES.includes(disponibilidad)) return { error: "Elegí la disponibilidad." };
 
   const titular = texto(form, "titular").slice(0, 40) || null;
