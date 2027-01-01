@@ -97,6 +97,26 @@ function ElegirPadre({ principales, inicial = "" }: { principales: Categoria[]; 
   );
 }
 
+/** Texto de ayuda: qué cosas van en la categoría. Se ve al elegirla y el buscador lo usa. */
+function QueIncluye({ inicial = "" }: { inicial?: string }) {
+  return (
+    <label className={`${etiqueta} sm:col-span-2`}>
+      Qué incluye (opcional)
+      <textarea
+        name="descripcion"
+        defaultValue={inicial}
+        maxLength={300}
+        rows={2}
+        placeholder="Ej.: oliva, coco, Fritolim, Hellmanns, sal, jugo de limón"
+        className={campo}
+      />
+      <span className="text-xs font-normal opacity-60">
+        Se muestra al elegir la categoría, y al buscar &quot;yerba&quot; aparece la que la incluye.
+      </span>
+    </label>
+  );
+}
+
 export function FormularioCategoria({
   tipo,
   principales,
@@ -113,6 +133,7 @@ export function FormularioCategoria({
         <input name="nombre" required maxLength={60} className={campo} />
       </label>
       <ElegirPadre principales={principales} />
+      <QueIncluye />
       <ElegirIcono />
       <ElegirColor />
       <div className="flex items-center gap-3 sm:col-span-2">
@@ -139,6 +160,7 @@ export function EditarCategoria({ categoria, principales }: { categoria: Categor
           principales={principales.filter((p) => p.id !== categoria.id)}
           inicial={categoria.padreId ?? ""}
         />
+        <QueIncluye inicial={categoria.descripcion} />
         <ElegirIcono inicial={categoria.icono} />
         <ElegirColor inicial={categoria.color} />
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">

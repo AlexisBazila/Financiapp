@@ -33,6 +33,8 @@ interface Opcion {
   elegida: string;
   color?: string;
   hija?: boolean;
+  /** Qué incluye la categoría, como ayuda. */
+  ayuda?: string;
   /** Texto donde se busca. */
   busqueda: string;
 }
@@ -75,7 +77,8 @@ export function SelectorCategoria({
       texto: etiqueta(categoria),
       elegida: etiqueta(categoria),
       color: categoria.color,
-      busqueda: normalizar(categoria.nombre),
+      ayuda: categoria.descripcion,
+      busqueda: normalizar(`${categoria.nombre} ${categoria.descripcion ?? ""}`),
     });
     for (const h of hijas) {
       opciones.push({
@@ -84,7 +87,8 @@ export function SelectorCategoria({
         elegida: `${etiqueta(h)} · ${categoria.nombre}`,
         color: h.color,
         hija: true,
-        busqueda: normalizar(`${h.nombre} ${categoria.nombre}`),
+        ayuda: h.descripcion,
+        busqueda: normalizar(`${h.nombre} ${categoria.nombre} ${h.descripcion ?? ""}`),
       });
     }
   }
@@ -177,15 +181,21 @@ export function SelectorCategoria({
                   } ${o.hija ? "pl-8" : ""} ${o.id === valor ? "font-medium" : ""}`}
                 >
                   {o.color && !o.hija && <Punto color={o.color} />}
-                  <span>{o.texto}</span>
-                  {o.hija && palabras.length > 0 && (
-                    <span className="text-xs opacity-60">{o.elegida.split(" · ").at(-1)}</span>
-                  )}
+                  <span className="min-w-0">
+                    <span>{o.texto}</span>
+                    {o.hija && palabras.length > 0 && (
+                      <span className="ml-2 text-xs opacity-60">{o.elegida.split(" · ").at(-1)}</span>
+                    )}
+                    {o.ayuda && <span className="block truncate text-xs opacity-60">{o.ayuda}</span>}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
         </div>
+        {elegida?.descripcion && !abierta && (
+          <span className="text-xs font-normal opacity-60">Incluye: {elegida.descripcion}</span>
+        )}
       </div>
       {creando && (
         <NuevaCategoria
@@ -223,13 +233,20 @@ function NuevaCategoria({
   const [nombre, setNombre] = useState(nombreInicial);
   const [padreId, setPadreId] = useState(padreSugerido);
   const [icono, setIcono] = useState("");
+  const [descripcion, setDescripcion] = useState("");
   const [error, setError] = useState("");
   const [pendiente, empezar] = useTransition();
 
   function crear() {
     setError("");
     empezar(async () => {
-      const r = await crearCategoriaRapida({ nombre, tipo, padreId: padreId || undefined, icono });
+      const r = await crearCategoriaRapida({
+        nombre,
+        tipo,
+        padreId: padreId || undefined,
+        icono,
+        descripcion,
+      });
       if (r.categoria) alCrear(r.categoria);
       else setError(r.error ?? "No se pudo crear.");
     });
@@ -276,6 +293,16 @@ function NuevaCategoria({
           />
         </label>
       </div>
+      <label className={claseEtiqueta}>
+        Qué incluye (opcional)
+        <input
+          value={descripcion}
+          onChange={(e) => setDescripcion(e.target.value)}
+          maxLength={300}
+          placeholder="Ej.: cafés, tés, yerbas"
+          className={campo}
+        />
+      </label>
       <div className="flex flex-wrap gap-1">
         {ICONOS.slice(0, 24).map((i) => (
           <button

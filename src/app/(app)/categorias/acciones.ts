@@ -23,10 +23,12 @@ function campos(form: FormData) {
   const nombre = texto(form, "nombre");
   const icono = texto(form, "icono");
   const color = texto(form, "color");
+  const descripcion = texto(form, "descripcion").replace(/\s+/g, " ");
   if (!nombre || nombre.length > 60) return { error: "Poné un nombre de hasta 60 letras." };
   if ([...icono].length > 4) return { error: "El ícono tiene que ser un solo emoji." };
   if (color && !COLOR.test(color)) return { error: "Elegí un color." };
-  return { nombre, icono, color: color || undefined, padreId: texto(form, "padre_id") || null };
+  if (descripcion.length > 300) return { error: "Lo que incluye puede tener hasta 300 letras." };
+  return { nombre, icono, color: color || undefined, descripcion, padreId: texto(form, "padre_id") || null };
 }
 
 async function colorDelPadre(padreId: string | null): Promise<string | undefined> {
@@ -48,6 +50,7 @@ export async function crearCategoria(_: Resultado, form: FormData): Promise<Resu
     tipo,
     padre_id: c.padreId,
     icono: c.icono,
+    descripcion: c.descripcion,
     color: c.color ?? (await colorDelPadre(c.padreId)) ?? COLORES[COLORES.length - 1],
     orden: 1000,
   });
@@ -62,12 +65,14 @@ export async function crearCategoriaRapida(datos: {
   tipo: TipoCategoria;
   padreId?: string;
   icono: string;
+  descripcion?: string;
 }): Promise<{ error?: string; categoria?: Categoria }> {
   const { supabase } = await requerirUsuario();
   const form = new FormData();
   form.set("nombre", datos.nombre);
   form.set("icono", datos.icono);
   form.set("padre_id", datos.padreId ?? "");
+  form.set("descripcion", datos.descripcion ?? "");
   const c = campos(form);
   if ("error" in c) return c;
   if (datos.tipo !== "ingreso" && datos.tipo !== "egreso") return { error: "Tipo inválido." };
@@ -79,10 +84,11 @@ export async function crearCategoriaRapida(datos: {
       tipo: datos.tipo,
       padre_id: c.padreId,
       icono: c.icono,
+      descripcion: c.descripcion,
       color: (await colorDelPadre(c.padreId)) ?? COLORES[Math.floor(Math.random() * (COLORES.length - 1))],
       orden: 1000,
     })
-    .select("id, nombre, tipo, padre_id, icono, color, orden")
+    .select("id, nombre, tipo, padre_id, icono, color, orden, descripcion")
     .single();
   if (error || !data) return { error: error ? mensaje(error) : "No se pudo guardar." };
   revalidatePath("/", "layout");
@@ -96,6 +102,7 @@ export async function crearCategoriaRapida(datos: {
       color: data.color,
       orden: data.orden,
       archivada: false,
+      descripcion: data.descripcion || undefined,
     },
   };
 }
@@ -104,7 +111,12 @@ export async function editarCategoria(id: string, _: Resultado, form: FormData):
   const { supabase } = await requerirUsuario();
   const c = campos(form);
   if ("error" in c) return c;
-  const cambios: Record<string, unknown> = { nombre: c.nombre, icono: c.icono, padre_id: c.padreId };
+  const cambios: Record<string, unknown> = {
+    nombre: c.nombre,
+    icono: c.icono,
+    descripcion: c.descripcion,
+    padre_id: c.padreId,
+  };
   if (c.color) cambios.color = c.color;
   const { error } = await supabase.from("categorias").update(cambios).eq("id", id);
   if (error) return { error: mensaje(error) };
