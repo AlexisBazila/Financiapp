@@ -21,6 +21,9 @@ function Lista({ categorias, tipo }: { categorias: Categoria[]; tipo: TipoCatego
               <span className="flex-1 font-medium">
                 {etiqueta(categoria)}
                 {categoria.archivada && <span className={`ml-2 text-xs font-normal ${textoSuave}`}>archivada</span>}
+                {categoria.descripcion && (
+                  <span className={`block text-xs font-normal ${textoSuave}`}>{categoria.descripcion}</span>
+                )}
               </span>
               <EditarCategoria categoria={categoria} principales={principales} />
             </div>
@@ -35,6 +38,7 @@ function Lista({ categorias, tipo }: { categorias: Categoria[]; tipo: TipoCatego
                     <span className="flex-1">
                       {etiqueta(h)}
                       {h.archivada && <span className={`ml-2 text-xs ${textoSuave}`}>archivada</span>}
+                      {h.descripcion && <span className={`block text-xs ${textoSuave}`}>{h.descripcion}</span>}
                     </span>
                     <EditarCategoria categoria={h} principales={principales} />
                   </li>
@@ -66,7 +70,8 @@ export default async function Categorias() {
         <h1 className="text-2xl font-semibold">Categorías</h1>
         <p className={`mt-1 text-sm ${textoSuave}`}>
           La previsión suma por categoría principal; las subcategorías son para el detalle. Ahorrar, invertir y pagar
-          la tarjeta no son gastos: cargalos como movimiento entre cuentas.
+          la tarjeta no son gastos: cargalos como movimiento entre cuentas. En &quot;Qué incluye&quot; anotá qué cosas
+          van en cada una: se ve al cargar y el buscador también busca ahí.
         </p>
       </div>
       <div className="grid gap-8 lg:grid-cols-2">

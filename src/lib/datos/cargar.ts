@@ -88,7 +88,7 @@ export async function cargarHogar(supabase: SupabaseClient): Promise<DatosHogar>
       supabase.from("prestamos").select("*"),
       supabase.from("recurrentes").select("*"),
       supabase.from("escenarios").select("*").order("creado"),
-      supabase.from("categorias").select("id, nombre, tipo, padre_id, icono, color, orden, archivada"),
+      supabase.from("categorias").select("id, nombre, tipo, padre_id, icono, color, orden, archivada, descripcion"),
       supabase.from("presupuestos").select("*").order("creado"),
       supabase.from("cotizaciones").select("moneda, valor, fuente, actualizada"),
       supabase.from("objetivos_ahorro").select("*").order("creado"),

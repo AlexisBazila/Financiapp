@@ -12,6 +12,8 @@ export interface Categoria {
   color: string;
   orden: number;
   archivada: boolean;
+  /** Qué va en la categoría, como ayuda al cargar (ej. "cafés, tés, yerbas"). */
+  descripcion?: string;
 }
 
 export interface FilaCategoria {
@@ -23,6 +25,7 @@ export interface FilaCategoria {
   color: string;
   orden: number;
   archivada: boolean;
+  descripcion?: string | null;
 }
 
 export function aCategoria(fila: FilaCategoria): Categoria {
@@ -35,6 +38,7 @@ export function aCategoria(fila: FilaCategoria): Categoria {
     color: fila.color,
     orden: fila.orden,
     archivada: fila.archivada,
+    descripcion: fila.descripcion || undefined,
   };
 }
 
